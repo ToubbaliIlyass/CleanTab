@@ -50,8 +50,8 @@ This project is completely free and open for anyone who wants to reclaim their a
 
 ## 🚀 Installation
 
-### Option 1 — From Chrome Web Store (coming soon)
-> _Link will be added after public release._
+### Option 1 — From the Chrome Web Store
+[Add CleanTab to Chrome](https://chromewebstore.google.com/detail/blbmippmilpnclaepcafjpamlnkimdmo)
 
 ## ⚙️ Tech Stack
 
