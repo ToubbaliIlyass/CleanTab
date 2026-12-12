@@ -93,6 +93,10 @@ async function resumeOnboardingIfInterrupted() {
     const url = chrome.runtime.getURL("onboarding/onboarding.html");
     const open = await chrome.tabs.query({ url });
     if (open.length) return;
+    // Setup saves its choices as they are made, so by the incognito step a lock may
+    // already be on, and then the page asks for the popup's unlock. Bringing back the
+    // page Chrome just closed is not loosening anything, so grant it the same window.
+    await sessionSet({ setupUnlockedUntil: Date.now() + 15 * 60 * 1000 });
     chrome.tabs.create({ url });
   } catch {
     // Never let this break startup.

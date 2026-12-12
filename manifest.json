@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CleanTab: NSFW Blocker & Focus Mode",
   "short_name": "CleanTab",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minimum_chrome_version": "116",
   "incognito": "split",
   "description": "Pauses explicit pages and closes streaming and endless feeds while you focus. Runs on your device: no account, no server.",

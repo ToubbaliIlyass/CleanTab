@@ -215,6 +215,17 @@ export default async function () {
       "the popup needs a control that opens it");
   });
 
+  // The incognito step polls every 1.5s and each poll saves the draft. When the "reopen
+  // me" flag was passed to one save as an argument, the next save rewrote the draft
+  // without it, so the flag was always gone by the time Chrome reloaded the extension and
+  // setup never came back (found on launch day, 1.0.0). Every save must carry the flag.
+  t("every onboarding draft save keeps the resume flag", () => {
+    const js = read("onboarding/onboarding.js");
+    const save = js.slice(js.indexOf("function saveDraft("), js.indexOf("async function loadExistingSettings"));
+    ok(/\[DRAFT_KEY\]:\s*\{[^}]*\bresumePending\b/.test(save), "saveDraft must write resumePending on every save");
+    notOk(/saveDraft\(\s*\{/.test(js), "no one-off flags passed to saveDraft: the next save drops them");
+  });
+
   // Re-running setup writes the lock settings, so without a gate it is a way to clear a
   // partner passphrase someone else set.
   t("re-running setup goes through the gate", () => {

@@ -54,11 +54,38 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const DRAFT_KEY = "onboardingDraft";
   let draftTimer = null;
+  // Tells the worker to reopen this page after the incognito reload. It lives outside
+  // saveDraft's arguments on purpose: every save writes the whole draft, and the
+  // incognito poll saves every 1.5s, so a one-off flag was overwritten long before
+  // Chrome reloaded the extension and the page never came back.
+  let resumePending = false;
+  // During first-time setup every choice takes effect the moment it is made, so closing
+  // the page halfway (or Chrome closing it) never leaves CleanTab on defaults. A re-run
+  // ("Run setup again") still applies only on finish, so closing it cancels the edit.
+  let applyLive = false;
 
-  function saveDraft(extra = {}) {
+  function chosenSettings() {
+    return {
+      enableDwellDetection: Boolean(state.dwell),
+      enableNanoAssist: Boolean(state.nano),
+      sensitivity: state.sensitivity || DEFAULT_SENSITIVITY,
+      setupMode: state.mode || "self",
+      partnerLockHash: state.partnerHash || null,
+      partnerLockLabel: state.partnerLabel || null,
+      lockWindow: {
+        enabled: Boolean(state.windowEnabled),
+        startHour: state.windowStart,
+        endHour: state.windowEnd,
+      },
+    };
+  }
+
+  function saveDraft() {
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => {
-      storageSet({ [DRAFT_KEY]: { ...state, index, ...extra } }).catch(() => {});
+      const writes = { [DRAFT_KEY]: { ...state, index, resumePending } };
+      if (applyLive) Object.assign(writes, chosenSettings());
+      storageSet(writes).catch(() => {});
     }, 120);
   }
 
@@ -77,10 +104,14 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch {
       return false;
     }
-    if (!data.onboardingCompleted) return false;
-
-    state.acknowledged = true;               // already agreed to this once
-    state.mode = data.setupMode || "self";
+    // A first setup left halfway has already applied its choices, so it too starts from
+    // what is saved: starting blank would write blank over them on the first save. Only a
+    // finished setup counts as having agreed and picked who it is for.
+    const done = Boolean(data.onboardingCompleted);
+    if (done) {
+      state.acknowledged = true;               // already agreed to this once
+      state.mode = data.setupMode || "self";
+    }
     state.sensitivity = data.sensitivity || null;
     state.dwell = Boolean(data.enableDwellDetection);
     state.nano = Boolean(data.enableNanoAssist);
@@ -92,17 +123,19 @@ document.addEventListener("DOMContentLoaded", () => {
     state.windowEnd = Number.isFinite(data.lockWindow?.endHour) ? data.lockWindow.endHour : 6;
     state.hours = data.selfEstimateHours ?? null;
 
-    el("ackBox").checked = true;
-    document.querySelectorAll("#modePicker .pick").forEach((b) =>
-      b.classList.toggle("selected", b.dataset.mode === state.mode));
-    applyMode();
+    if (done) {
+      el("ackBox").checked = true;
+      document.querySelectorAll("#modePicker .pick").forEach((b) =>
+        b.classList.toggle("selected", b.dataset.mode === state.mode));
+      applyMode();
+    }
     if (state.sensitivity) {
       sensPicker.querySelectorAll(".pick").forEach((b) =>
         b.classList.toggle("selected", b.dataset.sens === state.sensitivity));
       paintMeter(state.sensitivity);
     }
     el("optStrictKid").checked = state.dwell;
-    el("optStrictKid").dataset.touched = "1"; // a choice already made is kept, not re-defaulted
+    if (done) el("optStrictKid").dataset.touched = "1"; // a choice already made is kept, not re-defaulted
     el("optNano").checked = state.nano;
     el("optPartner").checked = state.partnerEnabled;
     el("partnerPanel").style.display = state.partnerEnabled ? "" : "none";
@@ -619,7 +652,8 @@ document.addEventListener("DOMContentLoaded", () => {
   el("openSettingsBtn").addEventListener("click", () => {
     // Changing incognito access reloads the extension, which can take this tab with it.
     // Mark the draft so the service worker knows to bring the page back.
-    saveDraft({ resumePending: true });
+    resumePending = true;
+    saveDraft();
     chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
     if (!poll) poll = setInterval(checkIncognito, 1500);
   });
@@ -627,6 +661,7 @@ document.addEventListener("DOMContentLoaded", () => {
   el("skipIncognito").addEventListener("click", () => {
     setIncognito("skipped", "Skipped. Incognito windows will have no protection.", false);
     state.incognitoResolved = true;
+    resumePending = false; // nothing is going to reload the extension now
     if (poll) { clearInterval(poll); poll = null; }
     refreshGate();
   });
@@ -691,19 +726,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // ── Finish ─────────────────────────────────────────────────────────────────
 
   async function finish() {
-    await storageSet({
-      enableDwellDetection: state.dwell,
-      sensitivity: state.sensitivity || DEFAULT_SENSITIVITY,
-      setupMode: state.mode || "self",
-      partnerLockHash: state.partnerHash,
-      partnerLockLabel: state.partnerLabel,
-      lockWindow: {
-        enabled: state.windowEnabled,
-        startHour: state.windowStart,
-        endHour: state.windowEnd,
-      },
-      onboardingCompleted: true,
-    });
+    clearTimeout(draftTimer); // a pending draft save must not land after the removal below
+    await storageSet({ ...chosenSettings(), onboardingCompleted: true });
     await storageRemove(DRAFT_KEY);
     window.close();
   }
@@ -762,16 +786,20 @@ document.addEventListener("DOMContentLoaded", () => {
     // Setup writes sensitivity and the lock, so once CleanTab is set up this page only
     // works for a few minutes after the popup's gate was passed ("Run setup again").
     // Typing its address is not a way round the wait, the partner or the locked hours.
-    const [{ onboardingCompleted }, { setupUnlockedUntil }] = await Promise.all([
-      storageGet(["onboardingCompleted"]), sessionGet(["setupUnlockedUntil"]),
+    // Choices apply as they are made, so the same holds for a setup left halfway once it
+    // has saved a lock: otherwise reopening it would be a way to drop that lock.
+    const [{ onboardingCompleted, partnerLockHash, lockWindow }, { setupUnlockedUntil }] = await Promise.all([
+      storageGet(["onboardingCompleted", "partnerLockHash", "lockWindow"]), sessionGet(["setupUnlockedUntil"]),
     ]);
-    if (onboardingCompleted && !(setupUnlockedUntil > Date.now())) {
+    const locked = onboardingCompleted || Boolean(partnerLockHash) || Boolean(lockWindow?.enabled);
+    if (locked && !(setupUnlockedUntil > Date.now())) {
       document.body.innerHTML =
         '<main style="max-width:30rem;margin:18vh auto;padding:0 24px;font:500 18px/1.5 Gabarito,system-ui,sans-serif;color:#2b1d14">' +
-        '<h1 style="font-size:32px;font-weight:900;margin:0 0 12px">CleanTab is already set up.</h1>' +
+        `<h1 style="font-size:32px;font-weight:900;margin:0 0 12px">${onboardingCompleted ? "CleanTab is already set up." : "Your lock is already on."}</h1>` +
         '<p>To change it, open the CleanTab popup, go to the Guard tab and choose <b>Run setup again</b>.</p></main>';
       return;
     }
+    applyLive = !onboardingCompleted;
     updateLockStack();
     paintMeter(null);
     paintRing();
@@ -783,7 +811,8 @@ document.addEventListener("DOMContentLoaded", () => {
     render();
     if (resumed) {
       // We are back; the worker no longer needs to reopen this page.
-      saveDraft({ resumePending: false });
+      resumePending = false;
+      saveDraft();
     }
   })();
 });
