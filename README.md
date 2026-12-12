@@ -1,104 +1,146 @@
 <p align="center">
-  <img src="https://github.com/ToubbaliIlyass/CleanTab/blob/main/Assets/large-logo-CleanTab.png" alt="CleanTab Logo" width="100"/>
+  <img src="Assets/icon128.png" alt="CleanTab" width="96"/>
 </p>
 
 <h1 align="center">CleanTab</h1>
 <p align="center"><i>A CleanTab for a ClearMind.</i></p>
 
+<p align="center">
+  <a href="https://chromewebstore.google.com/detail/blbmippmilpnclaepcafjpamlnkimdmo"><b>Add to Chrome</b></a> ·
+  <a href="https://cleantab.acture.co">Website</a> ·
+  <a href="https://cleantab.acture.co/privacy">Privacy</a> ·
+  <a href="https://github.com/ToubbaliIlyass/CleanTab/releases/latest">Latest release</a>
+</p>
 
-**CleanTab** is a free, privacy-first Chrome extension that helps you stay away from NSFW and distracting content.  
-Unlike most blockers, CleanTab scans *inside* your active tabs (like Reddit, Twitter, or image-heavy sites) to detect unsafe or explicit visuals — and gently redirects you before you spiral.
+**CleanTab** is a free, open-source NSFW blocker and focus mode for Chrome. When a page looks explicit, it pauses the tab and asks one question: *what is going on right now?* It is hard to turn off, and kind when it catches you.
 
-> 🧩 A CleanTab for a ClearMind.
+Everything runs on your device. There is no account, no CleanTab server and no analytics.
+
+<p align="center">
+  <img src="store/screenshot-1-pause.png" alt="The CleanTab pause screen" width="720"/>
+</p>
 
 ---
 
-## 🌿 Why I Built This
+## 🌿 Why I built it
 
-I built CleanTab as a personal mission to fight online distractions and unhealthy habits.  
-I realized that most “NSFW blockers” only work on URLs — but not on what’s actually *displayed* inside a tab.
+I struggled with this for years. Every tool that could have helped was paid, and back then I couldn't afford one, so I kept spiraling. So I built the tool I needed, and its core features will always be free.
 
-CleanTab changes that.  
-It looks at what’s visible on your screen (not your history or private data) and helps you protect your focus, your productivity, and your peace of mind.
-
-This project is completely free and open for anyone who wants to reclaim their attention and mental clarity.
+To break a habit you need friction between you and it, but if adding that friction is itself hard, it works against you. CleanTab makes the friction easy to set up and hard to take down.
 
 ---
 
 ## ✨ Features
 
-- 🔍 **Smart Detection** — scores page text, titles and links, and checks pictures you linger on (never ones you scroll past; one picture alone never blocks a page).  
-- 🎚 **Three sensitivity levels** — tune how much signal it needs before blocking, instead of turning it off.  
-- 🚫 **Friction where it counts** — a block you think is wrong can be re-checked (words and pictures, on your device) and a clean page opens. Opening a page that does not check out waits first, counts against the day, and respects your lock. Nothing gets looser on a click; getting stricter is instant. You can also block sites yourself.  
-- 🌱 **Forgiving progress** — a ring and a plant that count how many of the last 14 days were protected. A slip lowers it by one; nothing resets to zero.  
-- 🎯 **Focus mode** — close streaming (Netflix, Twitch, Prime Video…) and doom scrolling (TikTok, Instagram, X, Reddit, Shorts…) for 25, 50 or 90 minutes, or on a weekly schedule. Sites that are not on its list are recognised by what they do: a long or live player on a page that shows it is a film or a show, several short upright videos in a row, or a page of posts that keeps loading more. A normal YouTube video stays open. Any closed site can be opened for five minutes, three times a day, and focus never counts against your protected days.  
-- 📋 **Nothing hidden** — every trusted site is listed and removable; the popup shows what's happening on the current tab.  
-- 🧩 **Local-first** — model weights and fonts ship with the extension. No CleanTab servers, no analytics, no accounts. The only requests it makes are to the sites you are already visiting: fetching an image you dwelled on, or re-fetching a blocked page when you ask it to review that site.  
-- 🧘 **Mindful Interface** — clean design, gentle feedback, and focus reminders.  
-- ❤️ **Open Source** — contribute, customize, and make it yours.
+### How it blocks
+- **Known adult sites**, from a built-in list, plus your own blocklist.
+- **The words on the page:** the address, title, links and visible text, matched as whole words, so "Essex" doesn't trigger anything.
+- **The pictures you stop on.** A picture is checked only after you stay on it for about two seconds, by a model that ships inside the extension. Pictures you scroll past are never looked at, and one picture alone never blocks a page.
+- **Three sensitivity levels:** Strict, Balanced (the default) and Lenient.
+- **Optional on-device AI.** Chrome's built-in Gemini Nano gives a second opinion on pages the rules are unsure about. It can never clear a page the rules blocked on strong evidence.
+
+### A pause, not a wall
+- The pause screen asks what you're feeling, then shows the plan you wrote for that feeling. A short breathing exercise is one tap away.
+- Blocked by mistake? **Check this page** reads it again, and a clean page opens straight away.
+- A page that still reads as explicit can be opened anyway after a wait that doubles each time, up to three times per site per day. That day counts as a slip. Sites on the built-in list or your own blocklist never open this way.
+
+### Focus mode
+- Start 25, 50 or 90 minutes, or set the hours once and let it start by itself.
+- Streaming (Netflix, Twitch, Prime Video…) and endless feeds (TikTok, Instagram, X, Reddit, Shorts…) close until the timer ends. Everything else stays open.
+- It doesn't rely on a list alone. A site nobody listed still closes when it plays a film, a show or live TV, when you flick through short videos one after another, or when a page of posts keeps loading more as you scroll.
+- A normal YouTube video stays open, so tutorials and music keep working.
+- Need a site for work? Open it for five minutes, up to three times a day. Focus never counts against your protected days.
+
+### A ring, not a streak
+- The ring counts **protected days out of the last 14**. A slip lowers it by one, then it recovers. Nothing resets to zero.
+- Every week you get one page: your week day by day, how often you walked away, your hardest hour and what you were feeling. It's built on your device and goes nowhere.
+
+### Hard to turn off
+- **Lock hours:** pick the hours when the off switch doesn't exist.
+- **Accountability partner:** someone else keeps a passphrase. Only a one-way hash is stored, on your device.
+- **A typed phrase and a cooldown** that starts at one hour and doubles on repeat use.
+- Making CleanTab stricter is instant. Making it looser always takes a wait, a phrase or another person.
+- On devices you own or manage, Chrome's policy settings can also prevent removal: [deployment guide](https://cleantab.acture.co/deploy).
 
 ---
 
-## 🧭 How It Works
+## 🔒 Private by design
 
-1. CleanTab reads the page you open, on your device.  
-2. When it looks explicit (a known adult site, the page's own text and links, or optionally the images you linger on), the tab is replaced with a pause screen.  
-3. The pause screen asks what's going on, offers a breath, and always has a way through if the block was wrong.  
-4. During a focus session, streaming and feed sites get the same screen with the time left instead.
+- Nothing CleanTab reads leaves your device. The NSFW.js model, fonts and everything else ship inside the extension.
+- It makes two kinds of request, both to the site you are already on: re-downloading a picture you stopped on so the bundled model can check it, and re-fetching a blocked page when you press **Check this page**.
+- Your counts, reflections and settings are stored in Chrome on your device. Export or erase them at any time.
+- Every permission is explained on the [privacy page](https://cleantab.acture.co/privacy).
 
----
+## ⚖️ Honest limits
 
-## 🚀 Installation
-
-### Option 1 — From the Chrome Web Store
-[Add CleanTab to Chrome](https://chromewebstore.google.com/detail/blbmippmilpnclaepcafjpamlnkimdmo)
-
-## ⚙️ Tech Stack
-
-- **Manifest v3** (Chrome Extension)  
-- **JavaScript** (no build step)  
-- **HTML + CSS** (Popup + Redirect Page)  
-- **Local Storage API** for settings  
-- **NSFW.js + TensorFlow.js** bundled locally (MobileNetV2, ~2.7 MB) in an offscreen document  
+- It will miss some explicit pages and flag some harmless ones. It's a tool, not a guarantee and not a treatment.
+- Word detection is English only. The picture model is less reliable on swimwear, lingerie and art.
+- It covers Chrome on a computer. It works in Incognito only if you allow it on the extensions page (setup walks you through it).
+- Any browser extension can be got round with enough effort. For fuller coverage, add DNS filtering on your network: [how](https://cleantab.acture.co/block-adult-content-in-chrome).
 
 ---
 
-## 💬 Future Plans
+## 🚀 Install
 
-- [ ] SafeSearch / Restricted Mode enforcement  
-- [ ] A remote code for accountability partners (no server)  
-- [ ] Cross-browser support (Firefox, Edge)  
-- [ ] Community-submitted “clean lists”  
+**From the Chrome Web Store (recommended):** [Add CleanTab to Chrome](https://chromewebstore.google.com/detail/blbmippmilpnclaepcafjpamlnkimdmo). It updates by itself.
+
+**From a release zip** (for testing): download `cleantab-x.y.z.zip` from the [latest release](https://github.com/ToubbaliIlyass/CleanTab/releases/latest), unzip it, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder. A copy installed this way doesn't update itself, and its settings are separate from the store version.
+
+---
+
+## 🛠 Development
+
+No build step: plain JavaScript, HTML and CSS on Manifest V3.
+
+```sh
+node tests/run.mjs      # unit and structural tests, zero dependencies
+sh tools/package.sh     # builds dist/cleantab-<version>.zip for the store
+```
+
+To try your changes, load the folder itself with **Load unpacked**.
+
+| Path | What it is |
+|---|---|
+| `background.js` | Service worker: verdicts, focus sessions, protected days, alarms |
+| `content.js` | Reads each page and reports what it finds |
+| `shared/` | Detection, scoring, storage and lock logic shared by every page |
+| `offscreen/` | Runs the bundled NSFW.js / TensorFlow.js model |
+| `popup/`, `redirect/`, `onboarding/` | The popup, the pause screen and setup |
+| `managed_schema.json` | Chrome policy settings for managed devices |
+
+Bug reports and false positives are very welcome: [open an issue](https://github.com/ToubbaliIlyass/CleanTab/issues).
+
+---
+
+## 💬 Future plans
+
+- [ ] SafeSearch / Restricted Mode enforcement
+- [ ] A remote code for accountability partners (no server)
+- [ ] Cross-browser support (Firefox, Edge)
+- [ ] Community-submitted "clean lists"
 
 There are no analytics and none are planned.
 
 ---
 
-## 💖 Support the Project
+## 💖 Support the project
 
-CleanTab is free and open-source, built from a real struggle with distraction and NSFW habits.  
-If this project helps you, consider supporting it:
+CleanTab's core features will always be free. If it helps you, you can support it:
 
-☕ [**Buy Me a Coffee**](https://Ko-fi.com/ilyasstoubbali)  
-💸 [**PayPal.me/ilyasstoubbali**](https://paypal.me/ilyasstoubbali)
-
-Your support helps me keep improving CleanTab — and helps others find clarity online.
+☕ [**Buy Me a Coffee**](https://Ko-fi.com/ilyasstoubbali) · 💸 [**PayPal.me/ilyasstoubbali**](https://paypal.me/ilyasstoubbali)
 
 ---
 
 ## 📜 License
 
-MIT License © 2025 [**Ilyass Toubbali**](https://github.com/ToubbaliIlyass)  
-Feel free to use, modify, and share with credit.
-
----
+MIT License © 2025 [**Ilyass Toubbali**](https://github.com/ToubbaliIlyass). Feel free to use, modify and share with credit.
 
 ## 🌐 Links
 
-- 💻 [**GitHub Repo: CleanTab**](https://github.com/ToubbaliIlyass/CleanTab)  
-- 📬 **Contact:** toubbaliilyasse@gmail.com 
-- 📸 [**Instagram: @ilyasstoubbali**](https://instagram.com/ilyasstoubbali)  
+- 🌍 [**cleantab.acture.co**](https://cleantab.acture.co), with [guides](https://cleantab.acture.co/guides)
+- 📬 **Contact:** toubbaliilyasse@gmail.com
+- 📸 [**Instagram: @ilyasstoubbali**](https://instagram.com/ilyasstoubbali)
 
 ---
 
-> “Clean your tabs, clear your mind. Every click can be a choice toward focus.” 🌿
+> "Clean your tabs, clear your mind. Every click can be a choice toward focus." 🌿
