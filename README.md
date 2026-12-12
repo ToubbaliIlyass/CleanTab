@@ -114,10 +114,11 @@ Bug reports and false positives are very welcome: [open an issue](https://github
 
 ## 💬 Future plans
 
-- [ ] SafeSearch / Restricted Mode enforcement
-- [ ] A remote code for accountability partners (no server)
-- [ ] Cross-browser support (Firefox, Edge)
-- [ ] Community-submitted "clean lists"
+- [ ] SafeSearch enforcement on Google, Bing and YouTube, with YouTube Restricted Mode as an option
+- [ ] Microsoft Edge Add-ons store
+- [ ] A code your accountability partner can give you from their phone (no server)
+- [ ] Word detection beyond English
+- [ ] Firefox, later
 
 There are no analytics and none are planned.
 
