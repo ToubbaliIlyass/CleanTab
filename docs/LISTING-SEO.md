@@ -35,7 +35,7 @@ WHAT IT DOES
 PRIVATE BY DESIGN
 • Runs on your device. No account, no CleanTab server, no analytics or telemetry.
 • The image model is bundled, so detection works offline.
-• Settings and counters stay in your browser. Export or erase them any time.
+• Settings and counters stay in your browser. Export them any time, or erase your history from the popup after a short wait (your locks apply).
 • Open source (MIT): https://github.com/ToubbaliIlyass/CleanTab
 
 HARD TO TURN OFF

@@ -302,6 +302,14 @@ export default async function () {
     ok(/async function finish\(\) \{\s*if \(!\(await stillAllowed\(\)\)\) return;/.test(ob));
   });
 
+  t("erasing history goes through the gate, and the listing says so", () => {
+    const js = read("popup/popup.js");
+    const h = js.slice(js.indexOf('el("eraseBtn")'), js.indexOf('el("importBtn")'));
+    ok(h.indexOf("await gate(") > -1 && h.indexOf("await gate(") < h.indexOf('"eraseHistory"'));
+    notOk(/\b(alert|confirm)\(/.test(h));
+    for (const f of ["README.md", "store/LISTING.md"]) notOk(/erase them (at )?any ?time/i.test(read(f)), f);
+  });
+
   t("the setup page refuses to run unless it was unlocked from the popup", () => {
     ok(read("onboarding/onboarding.js").includes("setupUnlockedUntil"));
     ok(read("popup/popup.js").includes("setupUnlockedUntil"));

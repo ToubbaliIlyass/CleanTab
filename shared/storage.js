@@ -389,3 +389,43 @@ async function getSensitivityProfile() {
   const data = await storageGet(["sensitivity"]);
   return getProfile(data.sensitivity);
 }
+
+// ─── Erase my history ─────────────────────────────────────────────────────────
+//
+// What CleanTab recorded about you: counts, days, the log of recent blocks, reflections and
+// plans. Never what protects you: settings, your lists, the locks, a running cooldown or
+// focus session, and the counts that make the next wait longer. Those are limits, and
+// erasing must not be a way to reset them.
+function eraseHistory() {
+  return serialized(async () => {
+    await handleDailyRolloverLocked(); // so "today" below really is today
+    const { today = {}, allowanceEvents, pauseEvents } =
+      await storageGet(["today", "allowanceEvents", "pauseEvents"]);
+    const dateStr = todayLocal();
+    const defaults = getDefaults(dateStr);
+
+    // A slip today stays a slip until midnight: today's passes set the next wait.
+    const keep = {};
+    for (const k of ["passes", "pauses", "offs", "celebrated"]) keep[k] = today[k] || 0;
+    keep.celebrated = Boolean(keep.celebrated);
+
+    // The daily limits only need the last day; anything older is just history.
+    const limits = {};
+    for (const domain of Object.keys(allowanceEvents || {})) {
+      const recent = allowanceTimestamps(allowanceEvents, domain);
+      if (recent.length) limits[domain] = recent;
+    }
+
+    await storageSet({
+      today: { ...defaults.today, date: today.date || dateStr, ...keep },
+      history: defaults.history,
+      totals: defaults.totals,
+      reflections: defaults.reflections,
+      blocks: defaults.blocks,
+      ifThenPlans: defaults.ifThenPlans,
+      reportSeenAt: null,
+      allowanceEvents: limits,
+      pauseEvents: recentQuickPauses(pauseEvents),
+    });
+  });
+}

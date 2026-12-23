@@ -286,5 +286,44 @@ export default async function () {
     ok(g >= 60 && g <= 240, `goal=${g}`);
   });
 
+  // ── Erase my history ───────────────────────────────────────────────────────
+  await t("erasing clears the record and keeps every setting, lock and limit", async () => {
+    const env = createEnv();
+    const now = env.clock.get();
+    const HOUR = 3600000;
+    const stays = {
+      enabled: true, sensitivity: "strict", enableDwellDetection: true, enableNanoAssist: true,
+      setupMode: "guardian", onboardingCompleted: true,
+      partnerLockHash: "hash", partnerLockLabel: "Sam", cooldownPartner: "hash",
+      lockWindow: { enabled: true, startHour: 22, endHour: 6 },
+      cooldownUntil: now + HOUR, disableUntil: null, disableEvents: [now - HOUR],
+      blockedSites: [{ domain: "a.com", addedAt: 1 }], trustedSites: [{ domain: "b.com", addedAt: 1 }],
+      focus: { sites: ["c.com"] }, focusSession: { startedAt: now, until: now + HOUR }, focusSkipUntil: null,
+      supportSeenAt: 5,
+    };
+    env.local.set({
+      ...stays,
+      today: { date: "2026-09-16", browsedMinutes: 50, cleanMinutes: 50, redirects: 4, reflections: 2,
+        leaves: 1, passes: 2, pauses: 1, offs: 0, focusMinutes: 9, focusBlocks: 3, celebrated: false },
+      history: { "2026-09-15": { browsedMinutes: 30, passes: 0 } },
+      totals: { closedDays: 9, reflectionsLogged: 7, lifetimeCleanMinutes: 900 },
+      reflections: [{ ts: now, chip: "bored", domain: "x.com" }],
+      blocks: [{ ts: now, domain: "x.com", reason: "r" }],
+      ifThenPlans: { bored: "walk" }, reportSeenAt: 3,
+      allowanceEvents: { "x.com": [now - HOUR], "old.com": [now - 48 * HOUR] },
+    });
+    await env.runAsync("await eraseHistory();");
+    const s = env.local._store;
+    for (const [k, v] of Object.entries(stays)) eq(s[k], v, k);
+    eq([s.history, s.reflections, s.blocks, s.ifThenPlans, s.reportSeenAt], [{}, [], [], {}, null]);
+    eq(s.totals, { closedDays: 0, reflectionsLogged: 0, lifetimeCleanMinutes: 0 });
+    eq([s.today.browsedMinutes, s.today.redirects, s.today.reflections, s.today.leaves, s.today.focusMinutes, s.today.focusBlocks],
+      [0, 0, 0, 0, 0, 0]);
+    // The next wait depends on these, and today's slip is still a slip.
+    eq([s.today.date, s.today.passes, s.today.pauses], ["2026-09-16", 2, 1]);
+    eq(env.run(`dayState(${JSON.stringify(s.today)})`), "passed");
+    eq(s.allowanceEvents, { "x.com": [now - HOUR] });
+  });
+
   return t;
 }

@@ -60,7 +60,7 @@ HARD TO TURN OFF
 
 PRIVATE BY DESIGN
 • Nothing CleanTab reads leaves your device.
-• Your counts, reflections and settings are stored in Chrome on your device. Export or erase them at any time.
+• Your counts, reflections and settings are stored in Chrome on your device. Export them at any time, or erase your history from the popup after a short wait (your locks apply). Removing CleanTab deletes everything it stored.
 • The code is public under the MIT licence: https://github.com/ToubbaliIlyass/CleanTab
 • Free, with nothing locked behind payment. After a week the popup may offer a link to buy the maker a coffee. It is optional, and one tap puts it away.
 

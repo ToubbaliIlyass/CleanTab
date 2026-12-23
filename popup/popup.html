@@ -344,10 +344,11 @@
 
         <div class="panel-section">
           <p class="section-label">Your data</p>
-          <p class="guard-desc">All data lives on your device. Export a JSON backup anytime.</p>
+          <p class="guard-desc">All data lives on your device. Export a JSON backup anytime. Erasing clears your counts, reflections and plans, and keeps your settings and locks.</p>
           <div class="data-btns">
             <button class="data-btn" id="exportBtn">Export</button>
             <button class="data-btn" id="importBtn">Import</button>
+            <button class="data-btn" id="eraseBtn">Erase my history</button>
             <input type="file" id="importFile" accept=".json" hidden/>
           </div>
         </div>
@@ -617,7 +618,7 @@
       </div>
       <h2 class="flow-title" id="loosenTitle">Loosen protection?</h2>
       <p class="flow-desc" id="loosenDetail"></p>
-      <p class="flow-desc subtle">Making CleanTab stricter is always instant. Making it looser takes a breath first.</p>
+      <p class="flow-desc subtle" id="loosenNote">Making CleanTab stricter is always instant. Making it looser takes a breath first.</p>
     </div>
     <div class="flow-actions">
       <button class="btn btn-ghost" id="loosenCancel">Keep it as it is</button>

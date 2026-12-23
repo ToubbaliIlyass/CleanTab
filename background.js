@@ -652,6 +652,7 @@ const SENDER_RULES = {
   checkPage: fromRedirectPage,
   allowOnce: fromRedirectPage,
   appealRequest: fromRedirectPage,
+  eraseHistory: fromExtensionPage,
   nanoStatus: fromExtensionPage,
   getHealth: fromExtensionPage,
 };
@@ -972,6 +973,15 @@ const HANDLERS = {
       // Never let the model's absence or slowness change a page's fate.
       return { verdict: null, reason: String(err?.message || err) };
     }
+  },
+
+  // Runs here rather than in the popup so it queues behind a minute tick or a block that is
+  // mid-write. The popup asked first (its gate); the lock is checked again all the same.
+  async eraseHistory() {
+    const permission = disablePermission(await storageGet(["lockWindow"]), await managedGet());
+    if (!permission.allowed) return { ok: false, reason: permission.detail };
+    await eraseHistory();
+    return { ok: true };
   },
 
   async nanoStatus() {

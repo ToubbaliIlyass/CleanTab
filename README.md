@@ -68,7 +68,7 @@ To break a habit you need friction between you and it, but if adding that fricti
 
 - Nothing CleanTab reads leaves your device. The NSFW.js model, fonts and everything else ship inside the extension.
 - It makes two kinds of request, both to the site you are already on: re-downloading a picture you stopped on so the bundled model can check it, and re-fetching a blocked page when you press **Check this page**.
-- Your counts, reflections and settings are stored in Chrome on your device. Export or erase them at any time.
+- Your counts, reflections and settings are stored in Chrome on your device. Export them at any time, or erase your history from the popup after a short wait (your locks apply). Removing CleanTab deletes everything it stored.
 - Every permission is explained on the [privacy page](https://cleantab.acture.co/privacy).
 
 ## ⚖️ Honest limits

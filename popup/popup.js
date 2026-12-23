@@ -923,12 +923,14 @@ document.addEventListener("DOMContentLoaded", () => {
     return true;
   }
 
-  async function askToLoosen({ title, detail }) {
+  const LOOSEN_NOTE = el("loosenNote").textContent;
+
+  async function askToLoosen({ title, detail, note = LOOSEN_NOTE, goLabel = "Go ahead" }) {
     const data = await storageGet(["partnerLockHash", "partnerLockLabel", "lockWindow"]);
     const permission = disablePermission(data, await loadManaged());
 
     if (data.partnerLockHash) {
-      el("partnerPrompt").textContent = `${title} ${permission.detail}`;
+      el("partnerPrompt").textContent = `${title} ${detail} ${permission.detail}`;
       el("partnerInput").value = "";
       el("partnerError").style.display = "none";
       el("partnerContinue").disabled = true;
@@ -939,6 +941,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     el("loosenTitle").textContent = title;
     el("loosenDetail").textContent = detail;
+    el("loosenNote").textContent = note;
     const confirm = el("loosenConfirm");
     let left = LOOSEN_WAIT_S;
     confirm.disabled = true;
@@ -961,7 +964,7 @@ document.addEventListener("DOMContentLoaded", () => {
         clearInterval(loosenTimer);
         confirm.disabled = false;
         confirm.classList.remove("disabled");
-        confirm.textContent = "Go ahead";
+        confirm.textContent = goLabel;
       }, 1000);
       confirm.onclick = () => { if (!confirm.disabled) finish(true); };
       el("loosenCancel").onclick = () => finish(false);
@@ -1584,6 +1587,22 @@ document.addEventListener("DOMContentLoaded", () => {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  });
+
+  // ── Erase my history ───────────────────────────────────────────────────────
+  // What goes and what stays is decided in eraseHistory() (shared/storage.js).
+  el("eraseBtn")?.addEventListener("click", async () => {
+    if (!(await gate({
+      title: "Erase your history?",
+      detail: "This clears your counts, protected days, reflections, plans and the list of recent blocks. It can't be undone.",
+      note: "Your settings, lists and locks stay as they are. If today had a slip, it stays until midnight.",
+      goLabel: "Erase it",
+    }))) return;
+    const res = await sendMessage({ action: "eraseHistory" });
+    if (!res?.ok) { showToast(res?.reason || "That didn't work. Nothing was erased.", false); return; }
+    await loadSites();
+    await loadProgress();
+    showToast("Your history is erased.", false);
   });
 
   // A backup can carry a looser sensitivity, a trust list or an empty blocklist.
