@@ -170,3 +170,4 @@ The rule, written down in `shared/friction.js`: every way of getting less protec
 - **Setup for someone you look after:** the guide to stopping removal is shown at every window size, and again on the last step while it isn't set up.
 - **Erase my history** (Sites tab, next to Export and Import) clears counts, protected days, reflections, plans and recent blocks after the usual wait. Settings, your lists, every lock and the limits stay, and so does a slip from today until midnight.
 - No new permissions and no new network requests.
+- **Fewer wrong pauses on pages about a topic.** A news report, clinic or recovery page with the subject in its address is no longer paused for using the words. The page itself has to look like an adult site. Typed searches are unchanged.

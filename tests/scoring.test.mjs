@@ -54,5 +54,15 @@ export default async function () {
     ok(strict > lenient, `strict=${strict} lenient=${lenient}`);
   });
 
+  t("a topic in the address needs an adult-looking page, not just dense words", () => {
+    const words = "porn xxx hentai ".repeat(10);
+    const decide = (envTexts) => run(`decidePage(${JSON.stringify({
+      url: "https://news.example.org/topics/porn-law", bodyText: words, titleTexts: [], envTexts,
+    })}, getProfile("balanced"))`);
+    eq(decide([]).block, false);
+    const adult = decide(["Free porn videos", "Live cam girls chat"]);
+    eq([adult.block, adult.rule], [true, "words"]);
+  });
+
   return t;
 }

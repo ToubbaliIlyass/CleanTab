@@ -115,11 +115,12 @@ function decidePage(input, profile) {
 
   // 1. Strong URL intent. A search query is something someone typed, so it counts on its
   // own. A topic in the PATH ("/news/porn-industry-report") is only a topic: it blocks
-  // only when the page itself also looks adult (environment, headings or dense text).
+  // only when the page itself also looks adult (its headings, links and buttons). Dense
+  // words are what a report, a clinic or a recovery page about the topic has too.
   if (urlBlocksPage(
     scores.url, evidence, profile, urlScoreFromQuery(url), queryIsHelpSeeking(url),
   )) {
-    const corroborated = riskyEnvironment || textBlocksPage(evidence, profile);
+    const corroborated = riskyEnvironment;
     const typed = urlScoreFromQuery(url);
     if (typed || corroborated) {
       const addressAlone = typed && !riskyEnvironment && !pageHasOwnWords(input);
