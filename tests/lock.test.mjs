@@ -258,9 +258,11 @@ export default async function () {
   t("trusting a site is open by default", () => eq(trust({}, {}, "12").allowed, true));
   t("refused in locked hours", () => eq(trust(LOCKED, {}, "23").allowed, false));
   t("allowed outside them", () => eq(trust(LOCKED, {}, "12").allowed, true));
-  t("refused when an administrator locks the trust list or the off switch", () => {
-    eq(trust({}, { allowTrustSites: false }, "12").allowed, false);
-    eq(trust({}, { allowDisable: false }, "12").allowed, false);
+  t("refused when an administrator locks the trust list", () =>
+    eq(trust({}, { allowTrustSites: false }, "12").allowed, false));
+  t("locking the off switch is governed separately", () => {
+    eq(trust({}, { allowDisable: false }, "12").allowed, true);
+    eq(trust(LOCKED, { allowDisable: false }, "23").allowed, false);
   });
   t("a partner lock is reported, to be asked or refused", () =>
     eq(trust({ partnerLockHash: "abc" }, {}, "12").needsPartner, true));

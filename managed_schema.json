@@ -27,7 +27,7 @@
     },
     "allowTrustSites": {
       "title": "Allow the user to add trusted sites",
-      "description": "Set false to make the trust list read-only in the popup.",
+      "description": "Set false to stop new trusted sites being added: in the popup, from the pause page and when restoring a backup.",
       "type": "boolean"
     },
     "lockedTrustedSites": {

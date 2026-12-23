@@ -1610,8 +1610,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // A backup can carry a looser sensitivity, a trust list or an empty blocklist.
+  let importPartner = null; // the partner lock the wait was passed under
   el("importBtn")?.addEventListener("click", async () => {
     if (!(await gate({ title: "Restore a backup?", detail: "A backup replaces your sensitivity, trusted sites and blocklist with whatever is in the file." }))) return;
+    importPartner = (await storageGet(["partnerLockHash"])).partnerLockHash || null;
     el("importFile")?.click();
   });
 
@@ -1649,6 +1651,10 @@ document.addEventListener("DOMContentLoaded", () => {
         // The gate above covered the lock and the partner. An administrator can still
         // have locked the trust list alone.
         const held = await storageGet(["lockWindow", "partnerLockHash"]);
+        if (held.partnerLockHash && held.partnerLockHash !== importPartner) {
+          alert("A partner lock was added since you started. Nothing was restored.");
+          return;
+        }
         const trusting = trustPermission(held, await loadManaged()).allowed;
         if (!trusting) delete clean.trustedSites;
 

@@ -132,18 +132,17 @@ function describeLockWindow(lockWindow) {
 }
 
 // Lasting trust in a site loosens protection long after the moment it was given, so it
-// follows the off switch, plus the administrator's lock on the trust list. `needsPartner`
-// means: ask for their passphrase, or refuse.
+// waits for locked hours and the partner, and obeys the administrator's lock on the trust
+// list. Removing the off switch is a separate policy. `needsPartner` means: ask for their
+// passphrase, or refuse.
 function trustPermission(settings, managed, now = Date.now()) {
   if (isSettingManaged(managed, "allowTrustSites") && managed.allowTrustSites === false) {
     return { allowed: false, reason: "Your administrator has locked the trusted sites list." };
   }
-  const off = disablePermission(settings, managed, now);
-  if (off.reason === "window") {
+  if (isWithinLockWindow(settings?.lockWindow, now)) {
     return { allowed: false, reason: "Trusting a site waits until your locked hours end." };
   }
-  if (!off.allowed) return { allowed: false, reason: off.detail };
-  return { allowed: true, needsPartner: off.reason === "partner" };
+  return { allowed: true, needsPartner: Boolean(settings?.partnerLockHash) };
 }
 
 // ── Managed settings (chrome.storage.managed) ─────────────────────────────────

@@ -462,5 +462,11 @@ export default async function () {
     ok(/trustPermission\(/.test(read("onboarding/onboarding.js")), "setup import");
   });
 
+  t("a restore asks again for a partner added after the wait", () => {
+    const popup = read("popup/popup.js");
+    ok(/importPartner = [^;]*partnerLockHash[^;]*;\s*el\("importFile"\)\??\.click\(\)/.test(popup), "remembered at the gate");
+    ok(/partnerLockHash && held\.partnerLockHash !== importPartner\)/.test(popup), "compared at the write");
+  });
+
   return t;
 }
