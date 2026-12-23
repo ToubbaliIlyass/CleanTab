@@ -96,3 +96,33 @@ function isHomeFeed(url) {
 function allowsTextScan(url) {
   return !isHomeFeed(url);
 }
+
+// ── When to look at a page again ──────────────────────────────────────────────
+//
+// A page is scanned when it loads, and again if it has grown a lot since. "A lot" is
+// measured against what was there, which says nothing about a page that was still empty:
+// single-page sites often are, and they were never scanned at all once they filled in.
+//
+// So a page with next to no visible text is looked at again after a small step, once it
+// has stopped changing. Those early looks have their own small allowance, so a page that
+// fills in bit by bit still has most of its re-scans left for real growth.
+
+const MAX_RESCANS = 5;        // per address, early ones included
+const MAX_EARLY_RESCANS = 2;
+const RESCAN_MIN_MS = 5000;
+const NEARLY_EMPTY = 1000;    // characters of visible text
+const EARLY_STEP = 200;       // characters
+
+// last: { size, visible, rescans, early }  the page when it was last scanned
+//   size     document.body.textContent length (cheap, includes inline scripts)
+//   visible  length of the text a reader can see; null if it was never scanned
+// size, before: the length now, and one tick ago
+// Returns "early", "growth" or null.
+function rescanDue(last, size, before) {
+  if (last.visible === null || last.rescans >= MAX_RESCANS) return null;
+  if (size > last.size * 1.5 + 2000) return "growth";
+  const settled = size === before;
+  if (last.visible < NEARLY_EMPTY && last.early < MAX_EARLY_RESCANS &&
+      settled && size >= last.size + EARLY_STEP) return "early";
+  return null;
+}

@@ -104,5 +104,34 @@ export default async function () {
   t("a query mentioning youtube.com is not youtube", () =>
     notOk(yt("https://example.com/search?q=youtube.com")));
 
+  // ── Re-scanning ────────────────────────────────────────────────────────────
+  const due = (last, size, before = size) => run(`rescanDue(${JSON.stringify(
+    { size: 0, visible: 0, rescans: 0, early: 0, ...last })}, ${size}, ${before})`);
+
+  t("a page that was empty is looked at again once it fills in", () => eq(due({}, 800), "early"));
+  t("even when it fills in with a lot at once", () => eq(due({}, 9000, 0), "growth"));
+  t("an app shell with only inline scripts counts as empty", () => eq(due({ size: 6000 }, 7200), "early"));
+  t("not while it is still changing", () => eq(due({}, 800, 500), null));
+  t("not for a few characters", () => eq(due({ visible: 20, size: 20 }, 100), null));
+  t("not before the first scan has happened", () => eq(due({ visible: null }, 9000), null));
+  t("a full page still needs real growth", () => {
+    eq(due({ size: 4000, visible: 4000 }, 5000), null);
+    eq(due({ size: 4000, visible: 4000 }, 8100), "growth");
+  });
+  t("the cap holds", () => eq(due({ rescans: 5 }, 90000), null));
+  t("small early growth leaves re-scans for the real thing", () => {
+    // Grows by 250 characters a step, settling each time, then the content arrives.
+    const last = { size: 0, visible: 0, rescans: 0, early: 0 };
+    for (let size = 250; size <= 2000; size += 250) {
+      const d = due(last, size);
+      if (!d) continue;
+      last.rescans += 1;
+      if (d === "early") last.early += 1;
+      last.size = last.visible = size;
+    }
+    eq([last.rescans, last.early], [2, 2]);
+    eq(due(last, 20000), "growth");
+  });
+
   return t;
 }

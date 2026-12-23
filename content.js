@@ -348,9 +348,9 @@ function scan() {
     }
 
     const url = window.location.href;
-    lastScanSize = document.body?.textContent?.length || 0;
-
     const page = gatherPage();
+    lastScan.size = document.body?.textContent?.length || 0;
+    lastScan.visible = page.bodyText.length;
     const decision = decidePage(page, profile);
     const { scores, evidence } = decision;
     if (decision.block) {
@@ -481,8 +481,7 @@ async function handleNavigation() {
   if (location.href === lastUrl) return;
   lastUrl = location.href;
   redirectTriggered = false;
-  rescans = 0;
-  lastScanSize = 0;
+  lastScan = newScanRecord();
   dwellEvidence = [];
   stopLingerWatch();
   try {
@@ -501,21 +500,26 @@ async function handleNavigation() {
 // The same tick re-scans a page that has grown a lot since it was scanned (infinite
 // scroll, late-loading sections), which used to be a blind spot. Throttled and capped:
 // textContent length is cheap, and a rescan is one body.innerText read.
-let lastScanSize = 0;
-let rescans = 0;
+// The rule itself is rescanDue() in shared/pageshape.js.
+function newScanRecord() {
+  return { size: 0, visible: null, rescans: 0, early: 0 };
+}
+let lastScan = newScanRecord();
+let lastSeenSize = 0;
 let lastRescanAt = 0;
 function maybeRescan() {
-  if (!policyReady || redirectTriggered || scanningSuppressed() || rescans >= MAX_RESCANS) return;
-  if (Date.now() - lastRescanAt < RESCAN_MIN_MS) return;
+  if (!policyReady || redirectTriggered || scanningSuppressed() || lastScan.rescans >= MAX_RESCANS) return;
   const size = document.body?.textContent?.length || 0;
-  if (lastScanSize && size > lastScanSize * 1.5 + 2000) {
-    rescans += 1;
-    lastRescanAt = Date.now();
-    scan();
-  }
+  const before = lastSeenSize;
+  lastSeenSize = size;
+  if (Date.now() - lastRescanAt < RESCAN_MIN_MS) return;
+  const due = rescanDue(lastScan, size, before);
+  if (!due) return;
+  lastScan.rescans += 1;
+  if (due === "early") lastScan.early += 1;
+  lastRescanAt = Date.now();
+  scan();
 }
-const MAX_RESCANS = 5;
-const RESCAN_MIN_MS = 5000;
 
 const navTimer = setInterval(() => {
   if (!chrome.runtime?.id) { clearInterval(navTimer); return; }
