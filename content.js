@@ -647,8 +647,10 @@ function dispatchImageClassification(src, img) {
     if (chrome.runtime.lastError) return;
     const points = dwellPoints(response?.score || 0, policy.profile);
     if (points > 0) {
-      dwellEvidence = dwellAdd(dwellEvidence, src, points);
-      if (!dwellMaybeBlock() && img && dwellOnScreen.has(img)) watchLinger(img, src);
+      // Another size or address of a picture already counted is that picture.
+      const key = dwellKeyFor(dwellEvidence, src, response.look);
+      dwellEvidence = dwellAdd(dwellEvidence, key, points, Date.now(), response.look);
+      if (!dwellMaybeBlock() && img && dwellOnScreen.has(img)) watchLinger(img, key);
     }
     if (dwellClassifyQueued) {
       const next = dwellClassifyQueued;

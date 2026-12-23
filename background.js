@@ -780,7 +780,7 @@ const HANDLERS = {
     }
     if (!prediction) return { unsafe: false, inconclusive: true };
     const score = unsafeScore(prediction);
-    return { unsafe: score > profile.unsafeProb, score };
+    return { unsafe: score > profile.unsafeProb, score, look: prediction.look };
   },
 
   // What the redirect page needs. The URL never travelled through the query string.

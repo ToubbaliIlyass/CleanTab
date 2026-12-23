@@ -171,3 +171,4 @@ The rule, written down in `shared/friction.js`: every way of getting less protec
 - **Erase my history** (Sites tab, next to Export and Import) clears counts, protected days, reflections, plans and recent blocks after the usual wait. Settings, your lists, every lock and the limits stay, and so does a slip from today until midnight.
 - No new permissions and no new network requests.
 - **Fewer wrong pauses on pages about a topic.** A news report, clinic or recovery page with the subject in its address is no longer paused for using the words. The page itself has to look like an adult site. Typed searches are unchanged.
+- **A picture pause takes two different pictures.** This replaces the earlier rule that lingering on a single clear picture was enough. The same picture at another size or address counts once. Clean pictures in between change nothing. "Check this page" still keeps a page closed if any picture on it is flagged.

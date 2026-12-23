@@ -19,6 +19,15 @@ function loadModel() {
   return modelPromise;
 }
 
+// So the same picture at another size is not counted twice: see shared/dwell.js.
+async function lookOf(bitmap) {
+  const small = await createImageBitmap(bitmap, { resizeWidth: 72, resizeHeight: 64, resizeQuality: "high" });
+  const context = new OffscreenCanvas(72, 64).getContext("2d");
+  context.drawImage(small, 0, 0);
+  small.close();
+  return pictureLook(context.getImageData(0, 0, 72, 64).data, 72, 64);
+}
+
 async function classify(dataUrl) {
   const model = await loadModel();
 
@@ -32,6 +41,7 @@ async function classify(dataUrl) {
 
     const result = {};
     predictions.forEach((p) => { result[p.className.toLowerCase()] = p.probability; });
+    result.look = await lookOf(bitmap);
     return result;
   } finally {
     bitmap.close(); // these are large; leaking them on a feed adds up fast
