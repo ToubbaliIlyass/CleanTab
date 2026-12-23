@@ -25,7 +25,7 @@ importScripts(
   "shared/storage.js",
 );
 
-// knownAdultDomains comes from shared/keywords.js — auto-denies appeals.
+// Listed sites are matched with isKnownAdultDomain() (shared/keywords.js), subdomains included.
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
@@ -807,7 +807,7 @@ const HANDLERS = {
     const stored = await storageGet(["blockedSites", "partnerLockHash", "lockWindow", "today"]);
     const allowance = await allowanceStateFor(domain);
     const listed = isUserBlocked(stored.blockedSites, domain) ? "own"
-      : knownAdultDomains.has(domain) ? "adult" : null;
+      : isKnownAdultDomain(domain) ? "adult" : null;
     return {
       reason: blocked.reason,
       domain,
@@ -938,7 +938,7 @@ const HANDLERS = {
         reason: "You blocked this site yourself. Remove it from the Sites tab if that has changed.",
       };
     }
-    if (knownAdultDomains.has(domain)) {
+    if (isKnownAdultDomain(domain)) {
       return { status: "denied", permanent: true, reason: "This domain is on the adult content blocklist." };
     }
 
@@ -1059,7 +1059,7 @@ function clearPassReady(tabId) {
 async function passPermissionFor(domain) {
   const stored = await storageGet(["blockedSites", "partnerLockHash", "lockWindow"]);
   const listed = isUserBlocked(stored.blockedSites, domain) ? "own"
-    : knownAdultDomains.has(domain) ? "adult" : null;
+    : isKnownAdultDomain(domain) ? "adult" : null;
   const allowance = await allowanceStateFor(domain);
   return {
     listed,

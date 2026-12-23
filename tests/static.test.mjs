@@ -157,6 +157,14 @@ export default async function () {
     eq(names.filter((n) => !new RegExp(`\\b${n}:`).test(rules)), []);
   });
 
+  // An exact lookup misses subdomains: the page was blocked as listed, then offered a way
+  // through that could never work.
+  t("the adult list is only ever read through isKnownAdultDomain", () => {
+    const files = [...BUNDLES["service worker"], ...BUNDLES["content script"], ...BUNDLES.popup, ...BUNDLES.redirect];
+    eq([...new Set(files)].filter((f) => /knownAdultDomains\.has\(/.test(read(f))), []);
+    eq((read("background.js").match(/isKnownAdultDomain\(domain\)/g) || []).length, 4);
+  });
+
   // Recreating an alarm restarts its period; at top level that starves it.
   t("alarms are not recreated unconditionally on every worker start", () => {
     notOk(/^chrome\.alarms\.create\(/m.test(read("background.js")));
