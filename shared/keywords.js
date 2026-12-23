@@ -101,6 +101,7 @@ function buildKeywordRegex(keyword) {
 }
 
 const keywordRegexes = Object.entries(keywordWeights).map(([keyword, weight]) => ({
+  keyword,
   regex: buildKeywordRegex(keyword),
   weight,
 }));
@@ -110,10 +111,12 @@ const keywordRegexes = Object.entries(keywordWeights).map(([keyword, weight]) =>
 // worth at most this much in total, so a pile of weak words can never add up to a block.
 const WEAK_TIER_CAP = 2;
 
-function getKeywordScore(text) {
+// `except` (a Set of keywords) leaves out words that are already accounted for.
+function getKeywordScore(text, except) {
   let score = 0;
   let weak = 0;
-  for (const { regex, weight } of keywordRegexes) {
+  for (const { keyword, regex, weight } of keywordRegexes) {
+    if (except && except.has(keyword)) continue;
     if (regex.test(text)) {
       if (weight < 3) weak += weight;
       else score += weight;

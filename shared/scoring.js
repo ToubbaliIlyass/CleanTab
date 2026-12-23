@@ -54,6 +54,32 @@ function urlScoreFromQuery(url) {
   return false;
 }
 
+// The address as plain words: host, path, fragment and what was typed into it. Passthrough
+// values are left out, exactly as getURLScore() leaves them out.
+function addressText(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return String(url || "").toLowerCase(); }
+  const plain = (part) => { try { return decodeURIComponent(part); } catch { return part; } };
+  const parts = [parsed.hostname, plain(parsed.pathname), plain(parsed.hash)];
+  for (const [key, value] of parsed.searchParams.entries()) {
+    if (!PASSTHROUGH_PARAMS.has(key.toLowerCase())) parts.push(`${key} ${value || ""}`);
+  }
+  return parts.join(" ").toLowerCase().replace(/[_+]/g, " ");
+}
+
+function addressKeywords(url) {
+  const text = addressText(url);
+  return new Set(keywordRegexes.filter(({ regex }) => regex.test(text)).map(({ keyword }) => keyword));
+}
+
+// Does the page carry flagged words of its own, beyond the ones in its address? A results
+// page always repeats what was typed, so the repeats say nothing about the results.
+const OWN_WORDS_AT = 3;
+function pageHasOwnWords(page) {
+  const text = [page.bodyText, ...(page.titleTexts || [])].join(" ").toLowerCase();
+  return getKeywordScore(text, addressKeywords(page.url)) >= OWN_WORDS_AT;
+}
+
 // Normalized 0–5 risk for the popup's current-site card. Detection used to be entirely
 // opaque — you could not tell from outside whether CleanTab was doing anything at all.
 function riskLevel(scores, profile) {

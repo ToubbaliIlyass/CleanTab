@@ -78,7 +78,7 @@ function focusBlocked() {
 
 function enforceFocus() {
   if (!focusBlocked() || redirectTriggered) return false;
-  triggerRedirect(policy.focus.reason, "focus");
+  triggerRedirect(policy.focus.reason, null, "focus");
   return true;
 }
 
@@ -307,10 +307,10 @@ function resetRedirectProtection() {
   redirectTriggered = false;
 }
 
-function triggerRedirect(reason, kind) {
+function triggerRedirect(reason, source, kind) {
   redirectTriggered = true;
   try {
-    chrome.runtime.sendMessage({ action: "redirect", reason, kind }, () => {
+    chrome.runtime.sendMessage({ action: "redirect", reason, source, kind }, () => {
       void chrome.runtime.lastError;
     });
   } catch {
@@ -336,7 +336,7 @@ function scan() {
     const listReason = listBlockReason();
     if (listReason) {
       reportVerdict(false, 5);
-      triggerRedirect(listReason);
+      triggerRedirect(listReason, "list");
       return;
     }
 
@@ -355,7 +355,7 @@ function scan() {
     const { scores, evidence } = decision;
     if (decision.block) {
       reportVerdict(false, 5);
-      triggerRedirect(decision.reason);
+      triggerRedirect(decision.reason, decision.rule);
       return;
     }
 
@@ -417,7 +417,7 @@ function maybeAdjudicate(context) {
     );
     if (decision.blocked && !context.wouldBlock) {
       reportVerdict(false, 5);
-      triggerRedirect(decision.reason);
+      triggerRedirect(decision.reason, "ai");
     }
   });
 }
@@ -460,7 +460,7 @@ let earlyPolicy = refreshPolicy().then((p) => {
   const reason = listBlockReason();
   if (reason && !redirectTriggered) {
     reportVerdict(false, 5);
-    triggerRedirect(reason);
+    triggerRedirect(reason, "list");
   }
   return p;
 });
@@ -609,7 +609,7 @@ function dwellMaybeBlock() {
   if (!dwellBlocks(dwellEvidence) || scanningSuppressed() || redirectTriggered) return false;
   stopLingerWatch();
   reportVerdict(false, 5);
-  triggerRedirect("You lingered on pictures that were flagged");
+  triggerRedirect("You lingered on pictures that were flagged", "pictures");
   return true;
 }
 

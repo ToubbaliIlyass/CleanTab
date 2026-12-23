@@ -261,22 +261,28 @@ function isHttpUrl(value) {
   }
 }
 
-async function classifyImageUrl(src) {
+// Null means "nothing learned". onUnread is called when there was a picture and it could
+// not be read, as opposed to a spacer or an icon that is not one.
+async function classifyImageUrl(src, onUnread = () => {}) {
   if (!isHttpUrl(src)) return null;
   try {
     const res = await fetch(src, { signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS) });
-    if (!res.ok) { health.fetchFailures += 1; publishHealth(); return null; }
-    if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) return null;
+    if (!res.ok) { health.fetchFailures += 1; publishHealth(); onUnread(); return null; }
+    if (Number(res.headers.get("content-length")) > MAX_IMAGE_BYTES) { onUnread(); return null; }
     const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length < 1024 || bytes.length > MAX_IMAGE_BYTES) return null; // pixels, spacers, huge files
+    if (bytes.length < 1024) return null; // pixels, spacers
+    if (bytes.length > MAX_IMAGE_BYTES) { onUnread(); return null; }
     const mimeType = (res.headers.get("content-type") || "image/jpeg").split(";")[0];
     if (!mimeType.startsWith("image/") || mimeType.includes("svg")) return null;
 
     await ensureOffscreenDoc();
-    return await askOffscreen({ action: "classifyBlob", dataUrl: bytesToDataUrl(bytes, mimeType) });
+    const prediction = await askOffscreen({ action: "classifyBlob", dataUrl: bytesToDataUrl(bytes, mimeType) });
+    if (!prediction) onUnread();
+    return prediction;
   } catch (e) {
     health.fetchFailures += 1;
     publishHealth();
+    onUnread();
     return null;
   }
 }
@@ -357,11 +363,15 @@ async function effectiveProfile() {
 
 const BLOCKED_KEY = "blockedByTab";
 
-function stashBlocked(tabId, url, reason, kind = "nsfw") {
+// What a block rested on, as reported by the page. "Check this page" is only ever more
+// forgiving for "address", so anything else, or nothing, is the strict case.
+const BLOCK_SOURCES = ["list", "address", "words", "pictures", "ai"];
+
+function stashBlocked(tabId, url, reason, kind = "nsfw", source = null) {
   return serialized(async () => {
     const data = await sessionGet([BLOCKED_KEY]);
     const map = data[BLOCKED_KEY] || {};
-    map[tabId] = { url, reason, kind, ts: Date.now() };
+    map[tabId] = { url, reason, kind, source, ts: Date.now() };
     await sessionSet({ [BLOCKED_KEY]: map });
   });
 }
@@ -371,8 +381,8 @@ async function readBlocked(tabId) {
   return (data[BLOCKED_KEY] || {})[tabId] || null;
 }
 
-async function redirectTab(tabId, url, reason) {
-  await stashBlocked(tabId, url, reason);
+async function redirectTab(tabId, url, reason, source) {
+  await stashBlocked(tabId, url, reason, "nsfw", BLOCK_SOURCES.includes(source) ? source : null);
   await recordBlock(domainFromUrl(url), reason);
   // The tab can close between the verdict and here.
   chrome.tabs.update(tabId, { url: chrome.runtime.getURL("redirect/redirect.html") })
@@ -736,7 +746,7 @@ const HANDLERS = {
       return { ok: true };
     }
     const reason = String(msg.reason || "").slice(0, 200) || "This page was flagged.";
-    await redirectTab(sender.tab.id, sender.tab.url, reason);
+    await redirectTab(sender.tab.id, sender.tab.url, reason, msg.source);
     return { ok: true };
   },
 
@@ -857,7 +867,8 @@ const HANDLERS = {
 
     await clearPassReady(tabId);
     await recordAllowance(domain);
-    await recordDayEvent("passes");
+    // The one kind of page that opens without a slip: see noSlip in shared/review.js.
+    if (!ready.noSlip) await recordDayEvent("passes");
     await grantAllowance(blocked.url);
     chrome.tabs.update(tabId, { url: blocked.url });
     return { ok: true };
@@ -875,7 +886,7 @@ const HANDLERS = {
     const permission = await passPermissionFor(domain);
     if (permission.listed) return { status: "listed", reason: permission.why };
 
-    const result = await reviewPageFull(blocked.url);
+    const result = await reviewPageFull(blocked.url, { source: blocked.source });
     if (result.verdict === "clean") {
       await grantAllowance(blocked.url);
       chrome.tabs.update(tabId, { url: blocked.url });
@@ -883,8 +894,11 @@ const HANDLERS = {
     }
 
     const { today } = await storageGet(["today"]);
-    const waitSeconds = passWaitSeconds((today || {}).passes);
-    if (permission.available) await setPassReady(tabId, blocked.url, Date.now() + waitSeconds * 1000);
+    // No slip still means a wait, the lock and the daily limit. It just doesn't grow.
+    const noSlip = Boolean(result.noSlip);
+    const waitSeconds = noSlip ? PASS_WAIT_BASE_S : passWaitSeconds((today || {}).passes);
+    if (permission.available) await setPassReady(tabId, blocked.url, Date.now() + waitSeconds * 1000, noSlip);
+    else await clearPassReady(tabId);
     return {
       status: result.verdict, // "flagged" | "unclear"
       reason: result.reason,
@@ -893,6 +907,7 @@ const HANDLERS = {
         why: permission.why,
         needsPartner: Boolean(permission.needsPartner),
         waitSeconds,
+        noSlip,
       },
     };
   },
@@ -936,7 +951,7 @@ const HANDLERS = {
       };
     }
 
-    const result = await reviewPageFull(blocked.url);
+    const result = await reviewPageFull(blocked.url, { source: blocked.source, forTrust: true });
 
     if (result.verdict === "clean") {
       await addTrustedSite(domain, "appeal");
@@ -982,42 +997,47 @@ const HANDLERS = {
 // The whole-page check behind "Check this page" and "This site is fine": the fetched
 // page's words through the blocking rules at the strictest profile, and its pictures
 // through the classifier. See fullReviewVerdict() in shared/review.js.
-async function reviewPageFull(pageUrl) {
+async function reviewPageFull(pageUrl, { source, forTrust } = {}) {
   const profile = await effectiveProfile();
   let html = "";
+  let finalUrl = pageUrl;
   try {
     const res = await fetch(pageUrl, { credentials: "omit", signal: AbortSignal.timeout(15000) });
-    if (res.ok) html = await res.text();
+    if (res.ok) { html = await res.text(); finalUrl = res.url || pageUrl; }
   } catch {
     // Unreadable is "unclear", never "clean".
   }
   if (!html) return fullReviewVerdict(null, 0, { verdict: "inconclusive", checked: 0, worst: 0 });
 
   const page = pageFromHtml(html, pageUrl);
-  const textDecision = decidePage(page, getProfile("strict"));
+  const words = reviewPageText(page, { source, finalUrl, forTrust });
+  const textDecision = words.decision;
   // No point classifying pictures on a page the words already settled.
-  if (textDecision.block) return fullReviewVerdict(textDecision, page.bodyText.length, { verdict: "inconclusive", checked: 0 });
+  if (textDecision.block) return fullReviewVerdict(textDecision, page.bodyText.length, { verdict: "inconclusive", checked: 0 }, words);
 
   const predictions = [];
   let images = { verdict: "inconclusive", checked: 0, worst: 0 };
+  let unread = 0;
   for (const src of parseImageUrls(html, pageUrl)) {
-    predictions.push(await classifyImageUrl(src));
+    predictions.push(await classifyImageUrl(src, () => { unread += 1; }));
     images = reviewVerdict(predictions, profile);
     if (images.verdict === "unsafe") break;
   }
-  return fullReviewVerdict(textDecision, page.bodyText.length, images);
+  return fullReviewVerdict(textDecision, page.bodyText.length, { ...images, unread }, words);
 }
 
 // When an unverified page may be opened anyway: set by checkPage, read by allowOnce.
-const PASS_READY_KEY = "passReady"; // session: { tabId: { url, at } }
+const PASS_READY_KEY = "passReady"; // session: { tabId: { url, at, noSlip } }
 
-function setPassReady(tabId, url, at) {
+function setPassReady(tabId, url, at, noSlip) {
   return serialized(async () => {
     const data = await sessionGet([PASS_READY_KEY]);
     const map = data[PASS_READY_KEY] || {};
     // Checking again must not shorten a wait that is already running.
     const existing = map[tabId];
-    map[tabId] = existing && existing.url === url ? existing : { url, at };
+    // The two kinds of wait are separate: one must never stand in for the other.
+    map[tabId] = existing && existing.url === url && Boolean(existing.noSlip) === Boolean(noSlip)
+      ? existing : { url, at, noSlip: Boolean(noSlip) };
     await sessionSet({ [PASS_READY_KEY]: map });
   });
 }

@@ -116,21 +116,178 @@ function pageFromHtml(html, url) {
   };
 }
 
+// ── Searches with a word that has two meanings ────────────────────────────────
+//
+// A search is blocked on its words alone, before its results are looked at. Judging the
+// same words again can only give the same answer, so "naked mole rat sex life" could never
+// be cleared. For that one case the typed words are set aside and the results decide.
+//
+// Everything here leans towards staying closed. The words are set aside only when every
+// flagged word is on the short list below, nothing else in the search points at people or
+// media, it is not a picture or video search, and the results that came back are clearly
+// about a subject. Anything else is judged exactly as before.
+
+const TWO_MEANING_WORDS = new Set([
+  "naked", "nude", "sex", "anal", "explicit", "hardcore", "fingering", "escort", "escorts",
+  "cam", "cams", "bikini", "thong", "lingerie",
+]);
+
+// Next to one of these, a word with two meanings has only one.
+const PEOPLE_AND_MEDIA_WORDS = new Set((
+  "girl girls woman women lady ladies teen teens babe babes boy boys guy guys man men wife wives " +
+  "couple couples lesbian lesbians gay celeb celebs celebrity celebrities actress model models amateur " +
+  "video videos vid vids clip clips movie movies film films scene scenes tape tapes leak leaks leaked " +
+  "pic pics picture pictures photo photos image images gif gifs wallpaper gallery watch stream streaming " +
+  "live chat free download hot uncensored topless story stories dating hookup massage " +
+  "ass butt dick cock cum orgasm threesome"
+).split(" "));
+
+const EXPLICIT_WEIGHT = 5;
+const explicitWords = Object.keys(keywordWeights).filter((k) => keywordWeights[k] >= EXPLICIT_WEIGHT);
+
+// Results that are pictures or videos: the words around them say nothing about what they
+// show, and the fetched page is often an empty shell.
+function isMediaSearch(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (isYouTube(url)) return true;
+  if (/^(images?|videos?|pics?|photos?)\./.test(u.hostname.replace(/^www\./, ""))) return true;
+  if (/\/(images?|imghp|videos?|pics?|photos?|gifs?|pictures?)(\/|$)/i.test(u.pathname)) return true;
+  const params = `${u.search}&${u.hash.replace(/^#/, "")}`;
+  return /[?&](tbm=(isch|vid)|udm=(2|7|39)|(iax|ia|iar|t|cat|type|tab|category|source)=(images?|videos?|pics?|pictures?|photos?|gifs?|isch))(&|$)/i
+    .test(params);
+}
+
+// Is this a search whose flagged words all have an everyday meaning?
+function searchIsAmbiguous(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return false; }
+  if (isMediaSearch(url)) return false;
+
+  const flagged = [...addressKeywords(url)];
+  if (!flagged.length || flagged.some((word) => !TWO_MEANING_WORDS.has(word))) return false;
+  // As part of a longer word too ("pornstar"), which the keyword match leaves alone.
+  const address = addressText(url);
+  if (explicitWords.some((word) => address.includes(word))) return false;
+
+  let subject = false;
+  for (const [key, value] of parsed.searchParams.entries()) {
+    if (PASSTHROUGH_PARAMS.has(key.toLowerCase())) continue;
+    const text = String(value || "").toLowerCase();
+    if (getKeywordScore(text) === 0) continue;
+    const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (words.some((word) => PEOPLE_AND_MEDIA_WORDS.has(word))) return false;
+    if (words.some((word) => word.length > 2 && !TWO_MEANING_WORDS.has(word))) subject = true;
+  }
+  return subject; // flagged words and nothing else is not a question about anything
+}
+
+// The commentary vocabulary, minus the words any results page carries in its own menus.
+const RESULTS_PAGE_WORDS = new Set([
+  "blocker", "blocking", "block explicit", "filter", "filtering", "safesearch",
+  "parental control", "parental controls", "child safety", "extension", "browser extension",
+  "privacy policy", "open source", "consent", "gallery",
+]);
+
+function countSubjectSignals(text) {
+  const hits = discussionRegexes
+    .filter(({ phrase, regex }) => !RESULTS_PAGE_WORDS.has(phrase) && regex.test(text))
+    .map(({ phrase }) => phrase);
+  // "research" also matches inside "researchers"; that is one signal, not two.
+  return hits.filter((a) => !hits.some((b) => b !== a && a.startsWith(b))).length;
+}
+
+function sameHost(a, b) {
+  const host = domainFromUrl(a);
+  return Boolean(host) && host === domainFromUrl(b);
+}
+
+// The words half of the check. `source` is what the original block rested on (the `rule`
+// from decidePage, or "pictures" / "ai"); anything unknown gets the strict treatment.
+// `forTrust` is "This site is fine": that answer lasts and covers the whole site, so one
+// harmless search must never earn it.
+// Returns { decision, setAside, reason }.
+function reviewPageText(page, { source, finalUrl, forTrust } = {}) {
+  const strict = getProfile("strict");
+  const decision = decidePage(page, strict);
+  if (!decision.block) return { decision, setAside: false, reason: "" };
+  if (decision.rule === "list") return { decision, setAside: false, reason: "This site is on the adult-site list." };
+  if (decision.rule !== "address") {
+    return { decision, setAside: false, reason: "The words on this page were flagged." };
+  }
+
+  const stay = (reason) => ({ decision, setAside: false, reason });
+  if (isMediaSearch(page.url)) {
+    return stay("This is a picture or video search with flagged words in it. Its results can't be checked ahead of time.");
+  }
+  if (!searchIsAmbiguous(page.url)) {
+    return stay("The words in the search itself were flagged, so what the page says doesn't change it.");
+  }
+  if (forTrust) {
+    return stay("This is a search, so the whole site can't be trusted from it. Check this page instead.");
+  }
+  if (source !== "address") {
+    return stay(source === "words"
+      ? "The words on this page were flagged when it opened."
+      : "The words in the search itself were flagged.");
+  }
+
+  const text = String(page.bodyText || "").toLowerCase();
+  const answered = sameHost(page.url, finalUrl || page.url) &&
+    text.length >= REVIEW_MIN_TEXT &&
+    [...addressKeywords(page.url)].some((word) => buildKeywordRegex(word).test(text)) &&
+    countSubjectSignals(text) >= DISCUSSION_SUPPRESS_AT;
+  if (!answered) {
+    return stay("Words in this search were flagged, and its results couldn't be read well enough to rule that out.");
+  }
+
+  // Same page, same rules, without what was typed.
+  const bare = new URL(page.url);
+  bare.search = "";
+  bare.hash = "";
+  const again = decidePage({ ...page, url: bare.href }, strict);
+  return again.block
+    ? { decision: again, setAside: false, reason: "The words on this page were flagged." }
+    : { decision: again, setAside: true, reason: "" };
+}
+
+// Enough words that, with no pictures to speak of, they are what the page is.
+const REVIEW_PLENTY_TEXT = 1200;
+
 // "clean" | "flagged" | "unclear", with a sentence for the pause page.
 //   textDecision  decidePage() result for the fetched page
 //   textLength    how much readable text there was
-//   images        reviewVerdict() result
-function fullReviewVerdict(textDecision, textLength, images) {
+//   images        reviewVerdict() result, plus `unread`: pictures that failed to load
+//   words         reviewPageText() result, when there is one
+// `noSlip` marks the one unclear page that may be opened without it counting against the
+// day: an ambiguous search, plenty of clean text, and too few pictures to judge.
+function fullReviewVerdict(textDecision, textLength, images, words = {}) {
   if (images.verdict === "unsafe") {
     return { verdict: "flagged", reason: "The pictures on this page were flagged." };
   }
   if (textDecision && textDecision.block) {
-    return { verdict: "flagged", reason: "The words on this page were flagged." };
+    return { verdict: "flagged", reason: words.reason || "The words on this page were flagged." };
   }
-  if (textLength < REVIEW_MIN_TEXT || images.verdict !== "safe") {
+  if (!textDecision) {
+    return { verdict: "unclear", reason: "The page couldn't be loaded to check it." };
+  }
+  if (textLength < REVIEW_MIN_TEXT) {
     return {
       verdict: "unclear",
       reason: "There wasn't enough on this page to check. It may load its content after opening.",
+    };
+  }
+  if (images.verdict !== "safe") {
+    const checked = images.checked || 0;
+    if (checked + (images.unread || 0) >= REVIEW_MIN_FOR_CLEAR) {
+      return { verdict: "unclear", reason: "The words are fine, but the pictures couldn't be read." };
+    }
+    return {
+      verdict: "unclear",
+      noSlip: Boolean(words.setAside) && textLength >= REVIEW_PLENTY_TEXT,
+      reason: checked === 0
+        ? "The words are fine, but there were no pictures to check, so it can't be called clean."
+        : `The words are fine, but there ${checked === 1 ? "was only 1 picture" : `were only ${checked} pictures`} to check, so it can't be called clean.`,
     };
   }
   return {

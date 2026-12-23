@@ -90,7 +90,11 @@ function hostOf(url) {
 // ── The decision ──────────────────────────────────────────────────────────────
 
 // input: { url, bodyText, titleTexts[], envTexts[] }
-// Returns { block: bool, reason, scores, risk }.
+// Returns { block: bool, reason, rule, scores, evidence, environmentScore }.
+// `rule` says what the block rests on, for "Check this page" (shared/review.js):
+//   "list"     a listed site
+//   "address"  the typed search alone; the page itself showed nothing more
+//   "words"    the page's own text, headings or surroundings
 function decidePage(input, profile) {
   const url = input.url;
   const onYouTube = isYouTube(url);
@@ -104,10 +108,10 @@ function decidePage(input, profile) {
   };
   const environmentScore = environmentScoreOf(input.envTexts || []);
   const riskyEnvironment = environmentScore >= profile.envScore;
-  const out = (block, reason) => ({ block, reason, scores, evidence, environmentScore });
+  const out = (block, reason, rule = null) => ({ block, reason, rule, scores, evidence, environmentScore });
 
   // Known adult domains (registrable-domain or subdomain match, never a substring).
-  if (isKnownAdultDomain(hostOf(url))) return out(true, "This site is on the adult-site list");
+  if (isKnownAdultDomain(hostOf(url))) return out(true, "This site is on the adult-site list", "list");
 
   // 1. Strong URL intent. A search query is something someone typed, so it counts on its
   // own. A topic in the PATH ("/news/porn-industry-report") is only a topic: it blocks
@@ -116,8 +120,10 @@ function decidePage(input, profile) {
     scores.url, evidence, profile, urlScoreFromQuery(url), queryIsHelpSeeking(url),
   )) {
     const corroborated = riskyEnvironment || textBlocksPage(evidence, profile);
-    if (urlScoreFromQuery(url) || corroborated) {
-      return out(true, "Search or link contained high-risk keywords");
+    const typed = urlScoreFromQuery(url);
+    if (typed || corroborated) {
+      const addressAlone = typed && !riskyEnvironment && !pageHasOwnWords(input);
+      return out(true, "Search or link contained high-risk keywords", addressAlone ? "address" : "words");
     }
   }
 
@@ -125,7 +131,7 @@ function decidePage(input, profile) {
 
   // 2. Explicit destination sites.
   if (riskyEnvironment && !isHomeFeed(url) && scores.title >= titleBar) {
-    return out(true, "Explicit titles detected across page");
+    return out(true, "Explicit titles detected across page", "words");
   }
 
   // 3. Adult environment plus explicit content.
@@ -133,7 +139,7 @@ function decidePage(input, profile) {
     riskyEnvironment && textScannable && !onYouTube &&
     (textBlocksPage(evidence, profile) || scores.title >= profile.titleScore - 2)
   ) {
-    return out(true, "Adult environment + explicit content detected");
+    return out(true, "Adult environment + explicit content detected", "words");
   }
 
   return out(false, "");
