@@ -42,39 +42,32 @@ function dwellFresh(evidence, now = Date.now()) {
 // ── Is it the same picture? ───────────────────────────────────────────────────
 //
 // The address cannot say: one site puts the size in the query, another puts which picture
-// it is there. So two pictures are compared by what they look like: which way the
-// brightness steps across a 9x8 grid, and the average colour. Both survive resizing and
-// recompression.
-// shortcut: a crop of a picture counts as another picture, and two shots from one series
-// can count as one; match on more than this only if that shows up in real use.
+// it is there. So two pictures are compared by what they look like, as the average colour
+// of each cell of a 12x8 grid. That survives resizing and recompression.
+// shortcut: a crop of a picture counts as another picture, and two nearly identical shots
+// count as one; compare more than this only if that shows up in real use.
 
-const LOOK_BITS_APART = 6; // of 64
-const LOOK_COLOR_APART = 12; // of 255, per channel
+const LOOK_COLUMNS = 12;
+const LOOK_ROWS = 8;
+const LOOK_APART = 3; // of 255, averaged over every cell and channel
 
 // `rgba` is the picture scaled to `width` x `height`, four bytes a pixel.
 function pictureLook(rgba, width, height) {
-  const cells = new Array(72).fill(0);
-  const rgb = [0, 0, 0];
+  const sums = new Array(LOOK_COLUMNS * LOOK_ROWS * 3).fill(0);
+  const pixels = new Array(LOOK_COLUMNS * LOOK_ROWS).fill(0);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      for (let c = 0; c < 3; c++) rgb[c] += rgba[i + c];
-      cells[Math.floor((y * 8) / height) * 9 + Math.floor((x * 9) / width)] +=
-        rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114;
+      const cell = Math.floor((y * LOOK_ROWS) / height) * LOOK_COLUMNS + Math.floor((x * LOOK_COLUMNS) / width);
+      pixels[cell] += 1;
+      for (let c = 0; c < 3; c++) sums[cell * 3 + c] += rgba[(y * width + x) * 4 + c];
     }
   }
-  let bits = "";
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) bits += cells[row * 9 + col] < cells[row * 9 + col + 1] ? "1" : "0";
-  }
-  return { bits, rgb: rgb.map((sum) => Math.round(sum / (width * height))) };
+  return sums.map((sum, i) => Math.round(sum / pixels[Math.floor(i / 3)]));
 }
 
 function samePicture(a, b) {
   if (!a || !b) return false;
-  let apart = 0;
-  for (let i = 0; i < a.bits.length; i++) if (a.bits[i] !== b.bits[i]) apart += 1;
-  return apart <= LOOK_BITS_APART && a.rgb.every((v, c) => Math.abs(v - b.rgb[c]) <= LOOK_COLOR_APART);
+  return a.reduce((apart, value, i) => apart + Math.abs(value - b[i]), 0) / a.length <= LOOK_APART;
 }
 
 // The key this picture is already counted under, if it has been seen, else its own.
