@@ -172,6 +172,21 @@
               friction as you&apos;ll actually keep.
             </p>
 
+            <!-- Guardian path only. In the main column, not the preview: the preview is
+                 hidden on small windows, and this is the step that stops removal. -->
+            <div class="policy-note" id="guardianLock" style="display:none">
+              <p class="policy-title">Stop it being removed</p>
+              <p class="policy-body">
+                No extension can block its own removal. Chrome can, with a small settings file.
+                The guide makes it for you and closes the ways round it too.
+              </p>
+              <div class="policy-actions">
+                <button class="link-btn" id="openDeploy">Open the setup guide →</button>
+                <button class="link-btn quiet" id="recheckPolicy">Check again</button>
+                <span class="policy-status" id="policyStatus" role="status"></span>
+              </div>
+            </div>
+
             <!-- Shown on BOTH paths. A parent holding a passphrase their child does not
                  know is the same mechanism as an accountability partner. -->
             <div class="option-list" id="sharedLock">
@@ -226,16 +241,6 @@
                 <span class="lock-tick"></span>
                 <span class="lock-name">Admin policy</span>
                 <span class="lock-state">Off</span>
-              </div>
-              <div class="policy-note" id="guardianLock" style="display:none">
-                <p class="policy-body">
-                  An extension can&apos;t stop its own uninstall — that needs an admin
-                  policy. The generator writes the file and closes the bypasses too.
-                </p>
-                <div class="policy-actions">
-                  <button class="link-btn" id="openDeploy">Open the setup guide →</button>
-                  <button class="link-btn quiet" id="recheckPolicy">Check again</button>
-                </div>
               </div>
               <p class="lock-foot" id="lockFoot">A page you think was blocked wrongly can always be checked again, whatever you turn on here.</p>
             </div>
@@ -304,6 +309,14 @@
             <p class="lede" id="dayLede">
               This sets the browsing floor your ring needs before a day counts. Rough is fine.
             </p>
+            <!-- The same guide again, while removal is still possible. -->
+            <div class="policy-note" id="guardianLast" style="display:none">
+              <p class="policy-title">One thing left: CleanTab can still be removed</p>
+              <p class="policy-body">The guide shows how to lock it in place. It works after setup too.</p>
+              <div class="policy-actions">
+                <button class="link-btn" id="openDeployLast">Open the setup guide →</button>
+              </div>
+            </div>
             <button class="ghost-btn" id="tryPauseBtn">Try a practice pause</button>
           </div>
 

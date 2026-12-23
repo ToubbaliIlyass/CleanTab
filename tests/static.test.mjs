@@ -223,6 +223,20 @@ export default async function () {
       "the popup needs a control that opens it");
   });
 
+  // The preview column is hidden on small windows (onboarding.css), so nothing anyone has
+  // to act on may live in it.
+  t("the removal-lock guide is in the main column, and offered again at the end", () => {
+    const html = read("onboarding/onboarding.html");
+    const slides = html.split('<section class="slide"').slice(1).map((s) => s.split("</section>")[0]);
+    const copyOf = (s) => s.slice(s.indexOf('class="col-copy'), s.indexOf('class="col-visual"'));
+    ok(copyOf(slides[3]).includes('id="openDeploy"'), "lock step");
+    ok(copyOf(slides[5]).includes('id="openDeployLast"'), "last step");
+    for (const s of slides) {
+      const i = s.indexOf('class="col-visual"');
+      if (i > -1) eq(/<(button|input|a|select)\b/.test(s.slice(i)), false, "controls in the preview column");
+    }
+  });
+
   // The incognito step polls every 1.5s and each poll saves the draft. When the "reopen
   // me" flag was passed to one save as an argument, the next save rewrote the draft
   // without it, so the flag was always gone by the time Chrome reloaded the extension and

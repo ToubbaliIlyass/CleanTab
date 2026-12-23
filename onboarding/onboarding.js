@@ -267,7 +267,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (index === 3) checkPolicy();
     if (index === 4) checkIncognito();
-    if (index === 5) renderSummary();
+    if (index === 5) { renderSummary(); checkPolicy(); }
   }
 
   function refreshGate() {
@@ -327,7 +327,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // inside the self-only block, so on the guardian path the lock stack advertised two
     // layers with no control anywhere to turn them on.
     el("guardianLock").style.display = guardian ? "" : "none";
-    el("recheckPolicy").style.display = guardian ? "" : "none";
 
     el("partnerOptTitle").textContent = guardian
       ? "Set a passphrase they don't know"
@@ -492,20 +491,28 @@ document.addEventListener("DOMContentLoaded", () => {
   // you could set the policy up and the card would still say it was not there. Managed
   // storage is populated the moment a policy applies, which makes this checkable the same
   // way incognito access is.
-  function checkPolicy() {
+  function checkPolicy(done) {
     if (!chrome.storage?.managed) { updateLockStack(); return; }
     try {
       chrome.storage.managed.get(null, (values) => {
         void chrome.runtime.lastError;
         state.policyActive = Boolean(values && Object.keys(values).length);
         updateLockStack();
+        el("guardianLast").style.display = state.mode === "guardian" && !state.policyActive ? "" : "none";
+        if (index === 5) renderSummary();
+        done?.();
       });
     } catch {
       updateLockStack();
     }
   }
 
-  el("recheckPolicy").addEventListener("click", checkPolicy);
+  el("recheckPolicy").addEventListener("click", () => {
+    // The lock list that shows the result is hidden on small windows, so say it here too.
+    checkPolicy(() => {
+      el("policyStatus").textContent = state.policyActive ? "Found it. A policy is active." : "Not set up yet.";
+    });
+  });
 
   el("optPartner").addEventListener("change", (e) => {
     state.partnerEnabled = e.target.checked;
@@ -598,8 +605,10 @@ document.addEventListener("DOMContentLoaded", () => {
     saveDraft();
   });
 
-  el("openDeploy").addEventListener("click", () => {
-    chrome.tabs.create({ url: "https://cleantab.acture.co/deploy" });
+  ["openDeploy", "openDeployLast"].forEach((id) => {
+    el(id).addEventListener("click", () => {
+      chrome.tabs.create({ url: "https://cleantab.acture.co/deploy" });
+    });
   });
 
   // The lock step is optional by design — someone who turns nothing on still gets the
@@ -669,7 +678,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     // Both of these are things the user leaves the tab to do.
-    if (index === 3) checkPolicy();
+    if (index === 3 || index === 5) checkPolicy();
     if (index === 4) checkIncognito();
   });
 
