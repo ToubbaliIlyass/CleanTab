@@ -393,9 +393,8 @@ function judgeSeen(url, source, page) {
   return { words, textLength: String(page.bodyText || "").length };
 }
 
-async function redirectTab(tabId, url, reason, source, page) {
-  await stashBlocked(tabId, url, reason, "nsfw", BLOCK_SOURCES.includes(source) ? source : null,
-    judgeSeen(url, source, page));
+async function redirectTab(tabId, url, reason, source, seen) {
+  await stashBlocked(tabId, url, reason, "nsfw", BLOCK_SOURCES.includes(source) ? source : null, seen);
   await recordBlock(domainFromUrl(url), reason);
   // The tab can close between the verdict and here.
   chrome.tabs.update(tabId, { url: chrome.runtime.getURL("redirect/redirect.html") })
@@ -760,7 +759,10 @@ const HANDLERS = {
       return { ok: true };
     }
     const reason = String(msg.reason || "").slice(0, 200) || "This page was flagged.";
-    await redirectTab(sender.tab.id, sender.tab.url, reason, msg.source, msg.page);
+    // A search is judged by its results, not only by a word with two meanings in it.
+    const seen = judgeSeen(sender.tab.url, msg.source, msg.page);
+    if (seen && searchCleared(seen.words, seen.textLength)) return { ok: false, cleared: true };
+    await redirectTab(sender.tab.id, sender.tab.url, reason, msg.source, seen);
     return { ok: true };
   },
 
@@ -881,8 +883,7 @@ const HANDLERS = {
 
     await clearPassReady(tabId);
     await recordAllowance(domain);
-    // The one kind of page that opens without a slip: see noSlip in shared/review.js.
-    if (!ready.noSlip) await recordDayEvent("passes");
+    await recordDayEvent("passes");
     await grantAllowance(blocked.url);
     chrome.tabs.update(tabId, { url: blocked.url });
     return { ok: true };
@@ -908,10 +909,8 @@ const HANDLERS = {
     }
 
     const { today } = await storageGet(["today"]);
-    // No slip still means a wait, the lock and the daily limit. It just doesn't grow.
-    const noSlip = Boolean(result.noSlip);
-    const waitSeconds = noSlip ? PASS_WAIT_BASE_S : passWaitSeconds((today || {}).passes);
-    if (permission.available) await setPassReady(tabId, blocked.url, Date.now() + waitSeconds * 1000, noSlip);
+    const waitSeconds = passWaitSeconds((today || {}).passes);
+    if (permission.available) await setPassReady(tabId, blocked.url, Date.now() + waitSeconds * 1000);
     else await clearPassReady(tabId);
     return {
       status: result.verdict, // "flagged" | "unclear"
@@ -921,7 +920,6 @@ const HANDLERS = {
         why: permission.why,
         needsPartner: Boolean(permission.needsPartner),
         waitSeconds,
-        noSlip,
       },
     };
   },
@@ -1065,17 +1063,15 @@ async function reviewPageFull(pageUrl, { source, forTrust, seen } = {}) {
 }
 
 // When an unverified page may be opened anyway: set by checkPage, read by allowOnce.
-const PASS_READY_KEY = "passReady"; // session: { tabId: { url, at, noSlip } }
+const PASS_READY_KEY = "passReady"; // session: { tabId: { url, at } }
 
-function setPassReady(tabId, url, at, noSlip) {
+function setPassReady(tabId, url, at) {
   return serialized(async () => {
     const data = await sessionGet([PASS_READY_KEY]);
     const map = data[PASS_READY_KEY] || {};
     // Checking again must not shorten a wait that is already running.
     const existing = map[tabId];
-    // The two kinds of wait are separate: one must never stand in for the other.
-    map[tabId] = existing && existing.url === url && Boolean(existing.noSlip) === Boolean(noSlip)
-      ? existing : { url, at, noSlip: Boolean(noSlip) };
+    map[tabId] = existing && existing.url === url ? existing : { url, at };
     await sessionSet({ [PASS_READY_KEY]: map });
   });
 }

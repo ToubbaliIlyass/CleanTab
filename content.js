@@ -320,8 +320,9 @@ function resultsOnScreen(page) {
 function triggerRedirect(reason, source, kind, page) {
   redirectTriggered = true;
   try {
-    chrome.runtime.sendMessage({ action: "redirect", reason, source, kind, page }, () => {
+    chrome.runtime.sendMessage({ action: "redirect", reason, source, kind, page }, (res) => {
       void chrome.runtime.lastError;
+      if (res?.cleared) reportVerdict(true, 0); // its results answered for it
     });
   } catch {
     // Extension reloaded under this page; nothing left to talk to.

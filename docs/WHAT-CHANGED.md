@@ -160,7 +160,7 @@ The rule, written down in `shared/friction.js`: every way of getting less protec
 
 ## 1.0.2: repairs
 
-- **Check this page works for searches.** A search blocked for a word with an everyday meaning ("naked mole rat sex life") is now judged by its results instead of by the same word again. If the results are clearly about a subject and the pictures are clean, it opens. If the words are clean but there are too few pictures to judge, it opens after a 30-second wait and the day is **not** a slip. Explicit searches, picture and video searches, listed sites and pages flagged for their own words or pictures stay closed as before.
+- **An innocent search just opens.** A search with a flagged word that also has an everyday meaning ("naked mole rat sex life") is judged by its results before anything is paused. If they are clearly about a subject, nothing happens. Explicit searches, picture and video searches, listed sites and pages flagged for their own words or pictures are paused as before, and "Check this page" uses the same rule.
 - The pause page now gives the real reason a page stays closed: the search, the words on the page, the pictures, or not enough to read.
 - "This site is fine" does not trust a whole site because of one search.
 - **Locked hours hold all the way.** The lock, a partner's passphrase and an administrator's policy are checked at every step of switching off or loosening, including the last one, in the popup and in setup. Pages left open check again before they save. Time off ends where locked hours begin.

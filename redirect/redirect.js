@@ -307,11 +307,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       allowOnceBtn.style.display = "none";
       return;
     }
-    // The worker decides which of the two this is; the page only says so.
-    anywayText.textContent = anyway.noSlip
-      ? "You can open it after a short wait. Its words checked out, so today isn't a slip."
-      : "You can still open it. That makes today a slip instead of a protected day, and it waits first.";
-    allowOnceBtn.querySelector(".escape-title").textContent = anyway.noSlip ? "Open this page" : "Open it anyway";
+    anywayText.textContent = "You can still open it. That makes today a slip instead of a protected day, and it waits first.";
+    allowOnceBtn.querySelector(".escape-title").textContent = "Open it anyway";
     anywayPartner.style.display = anyway.needsPartner ? "" : "none";
     allowOnceBtn.style.display = "";
     allowOnceBtn.disabled = true;
@@ -319,7 +316,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let left = anyway.waitSeconds;
     const paint = () => {
       allowOnceSub.textContent = left > 0
-        ? `Breathe. ${left} second${left === 1 ? "" : "s"}.${anyway.noSlip ? "" : " The wait doubles each time you do this today."}`
+        ? `Breathe. ${left} second${left === 1 ? "" : "s"}. The wait doubles each time you do this today.`
         : "This page only, for 10 minutes.";
       allowOnceBtn.disabled = left > 0;
     };
@@ -344,7 +341,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (res.status === "clean") { setStatus(res.reason, "ok"); return; } // the worker reopens it
       setStatus(res.reason, res.status === "flagged" ? "err" : "");
       if (res.anyway) {
-        checkSub.textContent = res.anyway.noSlip && res.anyway.available ? "Checked. Nothing flagged." : "Checked. It stays closed.";
+        checkSub.textContent = "Checked. It stays closed.";
         showAnyway(res.anyway);
       } else {
         checkBtn.disabled = false;

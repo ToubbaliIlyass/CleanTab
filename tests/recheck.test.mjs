@@ -46,15 +46,16 @@ export default async function () {
   // ── Clearable ──────────────────────────────────────────────────────────────
   t("innocent search, clean results, enough pictures: clean", () =>
     eq(verdict(page(MOLE, plenty), "safe").verdict, "clean"));
-  t("innocent search, plenty of clean text, no pictures: opens without a slip", () => {
-    const v = verdict(page(MOLE, plenty), "none");
-    eq([v.verdict, v.noSlip], ["unclear", true]);
-    ok(/no pictures/.test(v.reason), v.reason);
+  t("innocent search, plenty of clean text, few or no pictures: opens, no wait", () => {
+    for (const pics of ["none", "two"]) eq(verdict(page(MOLE, plenty), pics).verdict, "clean", pics);
   });
-  t("two pictures: same, and the reason counts them", () => {
-    const v = verdict(page(MOLE, plenty), "two");
-    ok(v.noSlip);
-    ok(/only 2 pictures/.test(v.reason), v.reason);
+  t("the same answer on screen means no pause at all", () => {
+    const cleared = (p, opts) => run(`searchCleared(reviewPageText(${js(p)}, ${js({ source: "address", finalUrl: p.url, ...opts })}), ${p.bodyText.length})`);
+    ok(cleared(page(MOLE, plenty)));
+    notOk(cleared(page(MOLE, results)), "too little to read");
+    notOk(cleared(page(g("free porn videos"), plenty)), "explicit search");
+    notOk(cleared(page(MOLE + "&udm=2", plenty)), "picture search");
+    notOk(cleared(page(MOLE, plenty), { forTrust: true }), "never trust a whole site from it");
   });
 
   // ── Never a cheaper way through ────────────────────────────────────────────
@@ -66,13 +67,12 @@ export default async function () {
     for (const pics of ["safe", "none", "two"]) {
       const v = verdict(p, pics, opts);
       eq(v.verdict, "flagged", pics);
-      notOk(v.noSlip);
     }
   });
 
   // The page text is as innocent as it gets, so only the address can be keeping these shut.
   for (const q of [
-    "porn", "free porn videos", "naked mole rat porn", "hentai sex", "pornstar naked sex",
+    "porn", "nude webcam sites", "sex toys shop", "sex positions", "nude party near me", "free porn videos", "naked mole rat porn", "hentai sex", "pornstar naked sex",
     "naked girls sex", "sex videos naked", "hot naked women sex", "naked celebrity sex tape",
     "nude sex", "naked sex", "boobs naked", "nudes sex", "pussy sex", "sexy naked sex",
     "naked teen sex mole rat", "escort sex massage",
@@ -117,7 +117,7 @@ export default async function () {
   t("flagged pictures win over clean words", () => eq(verdict(page(MOLE, plenty), "unsafe").verdict, "flagged"));
   t("pictures that failed to load are not 'too few pictures'", () => {
     const v = verdict(page(MOLE, plenty), "unread");
-    eq([v.verdict, Boolean(v.noSlip)], ["unclear", false]);
+    eq(v.verdict, "unclear");
   });
   t("inline pictures count as pictures, spacers and icons don't", () => {
     const count = (html) => run(`countInlineImages(${js(html)})`);
@@ -127,11 +127,11 @@ export default async function () {
   });
   t("some text is not plenty of text", () => {
     const v = verdict(page(MOLE, plenty.slice(0, 900)), "none");
-    eq([v.verdict, Boolean(v.noSlip)], ["unclear", false]);
+    eq(v.verdict, "unclear");
   });
   t("an ordinary page with few pictures still costs a slip", () => {
     const v = verdict(page("https://example.com/a", plenty), "none");
-    eq([v.verdict, Boolean(v.noSlip)], ["unclear", false]);
+    eq(v.verdict, "unclear");
   });
   t("a listed site, subdomain included, stays closed", () => {
     const r = review(page("https://m.pornhub.com/?q=naked+mole+rat+sex", plenty));

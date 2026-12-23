@@ -146,6 +146,7 @@ const PEOPLE_AND_MEDIA_WORDS = new Set((
   "video videos vid vids clip clips movie movies film films scene scenes tape tapes leak leaks leaked " +
   "pic pics picture pictures photo photos image images gif gifs wallpaper gallery watch stream streaming " +
   "live chat free download hot uncensored topless story stories dating hookup massage " +
+  "webcam webcams site sites toy toys position positions party club near " +
   "ass butt dick cock cum orgasm threesome"
 ).split(" "));
 
@@ -261,13 +262,18 @@ function reviewPageText(page, { source, finalUrl, forTrust } = {}) {
 // Enough words that, with no pictures to speak of, they are what the page is.
 const REVIEW_PLENTY_TEXT = 1200;
 
+// A search whose results answer for it: its flagged words were set aside by
+// reviewPageText(), and there was plenty to read. A results page has few pictures of its
+// own, so it isn't asked for any; the ones it has are still looked at.
+function searchCleared(words, textLength) {
+  return Boolean(words && words.setAside) && textLength >= REVIEW_PLENTY_TEXT;
+}
+
 // "clean" | "flagged" | "unclear", with a sentence for the pause page.
 //   textDecision  decidePage() result for the fetched page
 //   textLength    how much readable text there was
 //   images        reviewVerdict() result, plus `unread`: pictures that failed to load
 //   words         reviewPageText() result, when there is one
-// `noSlip` marks the one unclear page that may be opened without it counting against the
-// day: an ambiguous search, plenty of clean text, and too few pictures to judge.
 function fullReviewVerdict(textDecision, textLength, images, words = {}) {
   if (images.verdict === "unsafe") {
     return { verdict: "flagged", reason: "The pictures on this page were flagged." };
@@ -289,9 +295,11 @@ function fullReviewVerdict(textDecision, textLength, images, words = {}) {
     if (checked + (images.unread || 0) >= REVIEW_MIN_FOR_CLEAR) {
       return { verdict: "unclear", reason: "The words are fine, but the pictures couldn't be read." };
     }
+    if (searchCleared(words, textLength)) {
+      return { verdict: "clean", reason: "Checked the results. Nothing flagged." };
+    }
     return {
       verdict: "unclear",
-      noSlip: Boolean(words.setAside) && textLength >= REVIEW_PLENTY_TEXT,
       reason: checked === 0
         ? "The words are fine, but there were no pictures to check, so it can't be called clean."
         : `The words are fine, but there ${checked === 1 ? "was only 1 picture" : `were only ${checked} pictures`} to check, so it can't be called clean.`,
