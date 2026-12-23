@@ -222,5 +222,34 @@ export default async function () {
     eq(p.reason, "managed");
   });
 
+  // ── A finished cooldown is not a voucher ───────────────────────────────────
+  const H = 60 * 60 * 1000;
+  const cd = (o, now) => run(`cooldownState(${JSON.stringify(o)}, ${now})`);
+  t("no cooldown", () => eq(cd({}, 5 * H), "none"));
+  t("still waiting", () => eq(cd({ cooldownUntil: 6 * H }, 5 * H), "running"));
+  t("just finished", () => eq(cd({ cooldownUntil: 5 * H }, 5 * H), "ready"));
+  t("usable for an hour", () => eq(cd({ cooldownUntil: 5 * H }, 6 * H - 1), "ready"));
+  t("gone after an hour", () => eq(cd({ cooldownUntil: 5 * H }, 6 * H), "stale"));
+  t("a partner added since makes it stale, running or finished", () => {
+    eq(cd({ cooldownUntil: 6 * H, partnerLockHash: "a" }, 5 * H), "stale");
+    eq(cd({ cooldownUntil: 5 * H, cooldownPartner: "b", partnerLockHash: "a" }, 5 * H), "stale");
+  });
+  t("the partner who approved it still counts", () =>
+    eq(cd({ cooldownUntil: 5 * H, cooldownPartner: "a", partnerLockHash: "a" }, 5 * H), "ready"));
+
+  // ── Time off never runs on into the locked hours ───────────────────────────
+  const until = (w, mins, at) => run(
+    `untilLockWindow(${JSON.stringify(w)}, ${mins} * 60000, new Date("${at}").getTime()) - new Date("${at}").getTime()`) / 60000;
+  const NIGHT = { enabled: true, startHour: 22, endHour: 6 };
+  t("cut short where the hours begin", () => eq(until(NIGHT, 30, "2026-09-16T21:50:00"), 10));
+  t("full length when they are far off", () => eq(until(NIGHT, 30, "2026-09-16T12:00:00"), 30));
+  t("a window that starts after midnight", () =>
+    eq(until({ enabled: true, startHour: 0, endHour: 6 }, 30, "2026-09-16T23:45:00"), 15));
+  t("no window, or a broken one, changes nothing", () => {
+    eq(until({ enabled: false, startHour: 22, endHour: 6 }, 30, "2026-09-16T21:50:00"), 30);
+    eq(until({ enabled: true, startHour: "x", endHour: 6 }, 30, "2026-09-16T21:50:00"), 30);
+    eq(until(null, 30, "2026-09-16T21:50:00"), 30);
+  });
+
   return t;
 }

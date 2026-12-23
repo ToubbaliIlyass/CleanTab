@@ -63,6 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // the page halfway (or Chrome closing it) never leaves CleanTab on defaults. A re-run
   // ("Run setup again") still applies only on finish, so closing it cancels the edit.
   let applyLive = false;
+  let partnerAtOpen = null; // the partner lock this page was opened under
 
   function chosenSettings() {
     return {
@@ -725,7 +726,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ── Finish ─────────────────────────────────────────────────────────────────
 
+  // Replaces the page with one message. Nothing on it can be used afterwards.
+  function closePage(title, html) {
+    clearTimeout(draftTimer);
+    document.body.innerHTML =
+      '<main style="max-width:30rem;margin:18vh auto;padding:0 24px;font:500 18px/1.5 Gabarito,system-ui,sans-serif;color:#2b1d14">' +
+      `<h1 style="font-size:32px;font-weight:900;margin:0 0 12px">${title}</h1><p>${html}</p></main>`;
+  }
+
+  // A re-run was let in by the popup's gate, but this page can stay open for hours. Before
+  // it writes anything, ask again: the locked hours may have started since, or a partner
+  // may have taken the passphrase.
+  async function stillAllowed() {
+    if (applyLive) return true;
+    const data = await storageGet(["lockWindow", "partnerLockHash"]);
+    const managed = await new Promise((resolve) => {
+      try {
+        chrome.storage.managed.get(null, (values) => { void chrome.runtime.lastError; resolve(values || {}); });
+      } catch { resolve({}); }
+    });
+    if (disablePermission(data, managed).allowed && (data.partnerLockHash || null) === partnerAtOpen) return true;
+    await storageRemove(DRAFT_KEY);
+    closePage("Nothing was changed.",
+      "Your lock came on while this page was open. To change setup, open the CleanTab popup, go to the Guard tab and choose <b>Run setup again</b>.");
+    return false;
+  }
+
   async function finish() {
+    if (!(await stillAllowed())) return;
     clearTimeout(draftTimer); // a pending draft save must not land after the removal below
     await storageSet({ ...chosenSettings(), onboardingCompleted: true });
     await storageRemove(DRAFT_KEY);
@@ -750,6 +778,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         const data = JSON.parse(ev.target.result);
         if (!data.schemaVersion) throw new Error("not a CleanTab backup");
+        if (!(await stillAllowed())) return;
 
         // Whether protection is on, a running pause or focus session, and the rate
         // limits are state, not settings: a file must never be able to switch protection
@@ -793,13 +822,12 @@ document.addEventListener("DOMContentLoaded", () => {
     ]);
     const locked = onboardingCompleted || Boolean(partnerLockHash) || Boolean(lockWindow?.enabled);
     if (locked && !(setupUnlockedUntil > Date.now())) {
-      document.body.innerHTML =
-        '<main style="max-width:30rem;margin:18vh auto;padding:0 24px;font:500 18px/1.5 Gabarito,system-ui,sans-serif;color:#2b1d14">' +
-        `<h1 style="font-size:32px;font-weight:900;margin:0 0 12px">${onboardingCompleted ? "CleanTab is already set up." : "Your lock is already on."}</h1>` +
-        '<p>To change it, open the CleanTab popup, go to the Guard tab and choose <b>Run setup again</b>.</p></main>';
+      closePage(onboardingCompleted ? "CleanTab is already set up." : "Your lock is already on.",
+        "To change it, open the CleanTab popup, go to the Guard tab and choose <b>Run setup again</b>.");
       return;
     }
     applyLive = !onboardingCompleted;
+    partnerAtOpen = partnerLockHash || null;
     updateLockStack();
     paintMeter(null);
     paintRing();

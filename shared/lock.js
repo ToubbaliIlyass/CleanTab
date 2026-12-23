@@ -75,6 +75,22 @@ function describeCooldown(ms) {
   return `${hours.toFixed(1)}-hour`;
 }
 
+// A finished cooldown is permission to switch off now, not a voucher to keep. Unused for
+// this long, it is gone and the next attempt starts again.
+const COOLDOWN_UNUSED_MS = 60 * 60 * 1000;
+
+// Where a switch-off stands: "none" | "running" | "ready" | "stale".
+//   cooldownUntil    when the wait ends
+//   cooldownPartner  the partner hash that approved it, if there was one
+// A partner lock that was set or changed since makes the wait stale: that person has not
+// agreed to anything.
+function cooldownState({ cooldownUntil, cooldownPartner, partnerLockHash }, now = Date.now()) {
+  if (!cooldownUntil) return "none";
+  if (partnerLockHash && cooldownPartner !== partnerLockHash) return "stale";
+  if (cooldownUntil > now) return "running";
+  return now - cooldownUntil < COOLDOWN_UNUSED_MS ? "ready" : "stale";
+}
+
 // ── Lock window ───────────────────────────────────────────────────────────────
 //
 // The off switch simply does not exist during hours the user nominated in advance —
@@ -90,6 +106,17 @@ function isWithinLockWindow(lockWindow, now = Date.now()) {
   const hour = new Date(now).getHours();
   // A window like 22 → 6 wraps past midnight, so the comparison has to invert.
   return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+
+// How long something that loosens protection may last: `ms`, cut short where the locked
+// hours begin. Otherwise half an hour off taken just before them would run on into them.
+function untilLockWindow(lockWindow, ms, now = Date.now()) {
+  const startHour = Number(lockWindow?.startHour);
+  if (!lockWindow?.enabled || !Number.isFinite(startHour) || startHour === Number(lockWindow.endHour)) return now + ms;
+  const start = new Date(now);
+  start.setHours(startHour, 0, 0, 0);
+  if (start.getTime() <= now) start.setDate(start.getDate() + 1);
+  return Math.min(now + ms, start.getTime());
 }
 
 function formatHour(hour) {

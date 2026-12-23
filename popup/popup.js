@@ -202,7 +202,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const ms = parseInt(btn.dataset.ms, 10);
       const domain = currentDomain;
       if (!(await gate({ title: "Skip this site?", detail: `${domain} won't be checked for ${btn.textContent.trim()}. That counts as protection being off today, so today won't be a protected day.` }))) return;
-      await pauseSite(domain, ms);
+      const { lockWindow } = await storageGet(["lockWindow"]);
+      await pauseSite(domain, untilLockWindow(lockWindow, ms) - Date.now());
       await recordDayEvent("pauses");
       el("pauseOpts").style.display = "none";
       await loadSiteCard();
@@ -633,12 +634,16 @@ document.addEventListener("DOMContentLoaded", () => {
     renderNano();
     await loadProgress();
 
-    const data = await storageGet(["enabled", "cooldownUntil", "disableUntil"]);
-    if (data.enabled !== false && data.cooldownUntil) {
-      if (data.cooldownUntil > Date.now()) {
+    const data = await storageGet(["enabled", "cooldownUntil", "disableUntil", "lockWindow"]);
+    // Opening the popup only picks a switch-off back up when it could go ahead. In locked
+    // hours the popup is just the popup; "Disable CleanTab" says why it is not available.
+    if (data.enabled !== false) {
+      const step = await currentCooldown();
+      const refused = disableRefusal(data, await loadManaged());
+      if (step === "running") {
         showView("view-cooldown");
         startCooldownTimer(data.cooldownUntil);
-      } else {
+      } else if (step === "ready" && !refused) {
         showView("view-reenter");
       }
     }
@@ -697,35 +702,69 @@ document.addEventListener("DOMContentLoaded", () => {
     return true;
   }
 
+  // Why nothing may be loosened right now: { title, permission }, or null when it may.
+  function disableRefusal(settings, managed) {
+    const permission = disablePermission(settings, managed);
+    if (permission.allowed) return null;
+    return {
+      permission,
+      title: permission.reason === "managed" ? "Locked by your administrator" : "Outside your unlock hours",
+    };
+  }
+
+  function showRefusal(title, detail) {
+    el("lockedTitle").textContent = title;
+    el("lockedDetail").textContent = detail;
+    showView("view-locked");
+  }
+
+  // The popup can stay open for hours, and the steps can be hours apart. So every step of
+  // switching off asks again, the one that writes it included. Says why when it is a no.
+  async function disableStepAllowed() {
+    if (await blockedByFocus()) return false;
+    const data = await storageGet(["lockWindow", "partnerLockHash", "partnerLockLabel"]);
+    const refused = disableRefusal(data, await loadManaged());
+    if (refused) showRefusal(refused.title, refused.permission.detail);
+    return !refused;
+  }
+
+  // "none", "running" or "ready". A stale one (left unused, or from before the partner
+  // lock changed) is cleared away here and counts as none.
+  async function currentCooldown() {
+    const data = await storageGet(["cooldownUntil", "cooldownPartner", "partnerLockHash"]);
+    const step = cooldownState(data);
+    if (step !== "stale") return step;
+    await clearCooldown();
+    return "none";
+  }
+
+  const clearCooldown = () => storageRemove(["cooldownUntil", "cooldownPartner"]);
+
+  // For the steps after the wait: allowed now, and the finished wait is still good.
+  async function finishedCooldownHolds() {
+    if (!(await disableStepAllowed())) return false;
+    if ((await currentCooldown()) === "ready") return true;
+    showView("view-normal");
+    showToast("That wait has expired. You can start again.", false);
+    return false;
+  }
+
   async function handleDisableFlow() {
     const data = await storageGet([
       "enabled", "cooldownUntil", "partnerLockHash", "partnerLockLabel", "lockWindow",
     ]);
     if (data.enabled === false) { showView("view-normal"); return; }
-    if (await blockedByFocus()) return;
-
-    const managed = await loadManaged();
-    const permission = disablePermission(data, managed);
-
-    if (!permission.allowed) {
-      el("lockedTitle").textContent = permission.reason === "managed"
-        ? "Locked by your administrator"
-        : "Outside your unlock hours";
-      el("lockedDetail").textContent = permission.detail;
-      showView("view-locked");
-      return;
-    }
+    if (!(await disableStepAllowed())) return;
+    const permission = disablePermission(data, await loadManaged());
 
     // Mid-flow states resume where they left off.
-    if (data.cooldownUntil) {
-      if (data.cooldownUntil > Date.now()) {
-        showView("view-cooldown");
-        startCooldownTimer(data.cooldownUntil);
-      } else {
-        showView("view-reenter");
-      }
+    const step = await currentCooldown();
+    if (step === "running") {
+      showView("view-cooldown");
+      startCooldownTimer(data.cooldownUntil);
       return;
     }
+    if (step === "ready") { showView("view-reenter"); return; }
 
     // The partner gate comes before the wait, so the wait is not spent by someone who
     // was never going to get through it.
@@ -799,17 +838,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (partnerRemovalPending) {
       partnerRemovalPending = false;
+      if (await looseningRefused()) return;
       await storageSet({ partnerLockHash: null, partnerLockLabel: null });
       await renderLockStrength();
       showView("view-normal");
       return;
     }
+    if (!(await disableStepAllowed())) return;
+    partnerApproved = partnerLockHash;
     await showConfirmWithCooldown();
   });
 
   el("confirmContinue")?.addEventListener("click", async () => {
-    const { cooldownUntil } = await storageGet(["cooldownUntil"]);
-    if (cooldownUntil && cooldownUntil > Date.now()) {
+    if (!(await disableStepAllowed())) return;
+    if ((await currentCooldown()) === "running") {
+      const { cooldownUntil } = await storageGet(["cooldownUntil"]);
       showView("view-cooldown");
       startCooldownTimer(cooldownUntil);
     } else {
@@ -819,15 +862,16 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   el("cancelPassphrase")?.addEventListener("click", () => showView("view-normal"));
   el("cancelCooldown")?.addEventListener("click", async () => {
-    await storageRemove("cooldownUntil");
+    await clearCooldown();
     if (cooldownInterval) clearInterval(cooldownInterval);
     showView("view-normal");
   });
-  el("cancelReenter")?.addEventListener("click", async () => {
-    await storageRemove("cooldownUntil");
-    showView("view-normal");
+  ["cancelReenter", "cancelDuration"].forEach((id) => {
+    el(id)?.addEventListener("click", async () => {
+      await clearCooldown();
+      showView("view-normal");
+    });
   });
-  el("cancelDuration")?.addEventListener("click", () => showView("view-normal"));
 
   el("enableBtn")?.addEventListener("click", async () => {
     await storageRemove("disableUntil");
@@ -851,28 +895,37 @@ document.addEventListener("DOMContentLoaded", () => {
   let partnerGate = null;
   let loosenTimer = null;
 
-  async function gate({ title, detail, managedKey }) {
+  // Shows why and returns true when nothing may be loosened right now.
+  async function looseningRefused(managedKey) {
     const data = await storageGet(["partnerLockHash", "partnerLockLabel", "lockWindow"]);
     const managed = await loadManaged();
-
-    const refuse = (heading, text) => {
-      el("lockedTitle").textContent = heading;
-      el("lockedDetail").textContent = text;
-      showView("view-locked");
-      return false;
-    };
     if (managedKey && managed[managedKey] === false) {
-      return refuse("Locked by your administrator", "Your administrator has locked this setting.");
+      showRefusal("Locked by your administrator", "Your administrator has locked this setting.");
+      return true;
     }
-    const permission = disablePermission(data, managed);
-    if (!permission.allowed) {
-      return refuse(
-        permission.reason === "managed" ? "Locked by your administrator" : "Outside your unlock hours",
-        permission.reason === "managed"
-          ? permission.detail
-          : `You set locked hours for ${describeLockWindow(data.lockWindow)}. Nothing can be loosened until they end.`,
-      );
-    }
+    const refused = disableRefusal(data, managed);
+    if (!refused) return false;
+    showRefusal(refused.title, refused.permission.reason === "managed"
+      ? refused.permission.detail
+      : `You set locked hours for ${describeLockWindow(data.lockWindow)}. Nothing can be loosened until they end.`);
+    return true;
+  }
+
+  // The wait screen can be left open for as long as anyone likes, so the answer is checked
+  // again once it is through: the hours may have started, or a partner may hold it now.
+  async function gate(ask) {
+    if (await looseningRefused(ask.managedKey)) return false;
+    const { partnerLockHash } = await storageGet(["partnerLockHash"]);
+    if (!(await askToLoosen(ask))) return false;
+    if (await looseningRefused(ask.managedKey)) return false;
+    const now = await storageGet(["partnerLockHash"]);
+    if (now.partnerLockHash && now.partnerLockHash !== partnerLockHash) return gate(ask);
+    return true;
+  }
+
+  async function askToLoosen({ title, detail }) {
+    const data = await storageGet(["partnerLockHash", "partnerLockLabel", "lockWindow"]);
+    const permission = disablePermission(data, await loadManaged());
 
     if (data.partnerLockHash) {
       el("partnerPrompt").textContent = `${title} ${permission.detail}`;
@@ -979,16 +1032,19 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   wirePassphrase(".view-passphrase", async () => {
-    const { disableEvents } = await storageGet(["disableEvents"]);
+    if (!(await disableStepAllowed())) return;
+    const { disableEvents, partnerLockHash } = await storageGet(["disableEvents", "partnerLockHash"]);
+    // A partner who was added while this was open has not been asked yet.
+    if (partnerLockHash && partnerLockHash !== partnerApproved) { await handleDisableFlow(); return; }
     const until = Date.now() + computeCooldownMs(disableEvents);
-    await storageSet({ cooldownUntil: until });
+    await storageSet({ cooldownUntil: until, cooldownPartner: partnerLockHash || null });
     showView("view-cooldown");
     startCooldownTimer(until);
   });
 
   wirePassphrase(".view-reenter", async () => {
-    await storageRemove("cooldownUntil");
-    showView("view-duration");
+    // The wait is only used up by the write below, so it can still be checked there.
+    if (await finishedCooldownHolds()) showView("view-duration");
   });
 
   // ── Timers ─────────────────────────────────────────────────────────────────
@@ -1004,7 +1060,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (rem <= 0) {
         clearInterval(cooldownInterval);
         e.textContent = "0h 0m 0s";
-        showView("view-reenter");
+        finishedCooldownHolds().then((holds) => { if (holds) showView("view-reenter"); });
         return;
       }
       e.textContent = formatTime(rem);
@@ -1044,9 +1100,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.querySelectorAll(".dur-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (await blockedByFocus()) return;
+      if (!(await finishedCooldownHolds())) return;
       const mins = parseInt(btn.dataset.minutes, 10);
-      const until = Date.now() + mins * 60 * 1000;
+      const { lockWindow } = await storageGet(["lockWindow"]);
+      const until = untilLockWindow(lockWindow, mins * 60 * 1000);
       // Recorded here, at the moment protection actually goes off, so the next cooldown
       // escalates. Abandoning the flow earlier costs nothing.
       const { disableEvents } = await storageGet(["disableEvents"]);
@@ -1054,6 +1111,8 @@ document.addEventListener("DOMContentLoaded", () => {
         enabled: false,
         disableUntil: until,
         disableEvents: recordDisableEvent(disableEvents),
+        cooldownUntil: null, // spent
+        cooldownPartner: null,
       });
       await recordDayEvent("offs");
       showView("view-normal");
@@ -1234,12 +1293,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Partner setup / removal
   let partnerRemovalPending = false;
+  let partnerApproved = null; // the hash of the partner who approved this switch-off
 
   el("partnerSetupBtn")?.addEventListener("click", async () => {
     const { partnerLockHash } = await storageGet(["partnerLockHash"]);
     if (partnerLockHash) {
       // Removing the lock is itself a disable-shaped action, so it goes through the
-      // partner gate rather than being a one-click undo.
+      // partner gate rather than being a one-click undo, and never in locked hours.
+      if (await looseningRefused()) return;
       el("partnerPrompt").textContent = "Your partner must enter their passphrase to remove the lock.";
       el("partnerInput").value = "";
       el("partnerError").style.display = "none";
@@ -1551,6 +1612,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = async (ev) => {
+      // The file picker can stay open long after the gate was passed.
+      if (await looseningRefused()) return;
       try {
         const data = JSON.parse(ev.target.result);
         if (!data.schemaVersion) throw new Error("not a CleanTab backup");

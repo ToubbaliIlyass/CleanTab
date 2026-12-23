@@ -240,8 +240,8 @@ export default async function () {
     const js = read("popup/popup.js");
     const handler = js.slice(js.indexOf('el("rerunSetupBtn")'), js.indexOf('// ── Lock strength controls'));
     ok(/await gate\(/.test(handler), "must go through gate()");
-    const gate = js.slice(js.indexOf("async function gate("), js.indexOf("function gateTrust("));
-    ok(gate.includes("disablePermission"), "the gate must consult disablePermission");
+    const gate = js.slice(js.indexOf("async function looseningRefused("), js.indexOf("function gateTrust("));
+    ok(gate.includes("disableRefusal") && js.includes("disablePermission(settings, managed)"), "the gate must consult disablePermission");
     ok(gate.includes("partnerLockHash"), "the gate must require the partner passphrase when one is set");
   });
 
@@ -264,6 +264,28 @@ export default async function () {
       if (!/await gate(Trust)?\(/.test(js.slice(Math.max(0, at - 600), at))) missing.push(what);
     }
     eq(missing, []);
+  });
+
+  // Checking once at the start is not enough: the popup and the setup page can be left open.
+  t("switching off is checked again at every step, the last write included", () => {
+    const js = read("popup/popup.js");
+    const between = (a, b) => { const i = js.indexOf(a); ok(i > -1, a); return js.slice(i, js.indexOf(b, i)); };
+    ok(/if \(!\(await finishedCooldownHolds\(\)\)\) return;/.test(between('querySelectorAll(".dur-btn")', "enabled: false")));
+    ok(/finishedCooldownHolds/.test(between('wirePassphrase(".view-reenter"', "});")));
+    ok(/disableStepAllowed/.test(between('wirePassphrase(".view-passphrase"', "storageSet")));
+    ok(/disableStepAllowed/.test(between('el("confirmContinue")', "assignNewPassphrase")));
+    ok(/finishedCooldownHolds/.test(between("function startCooldownTimer", "e.textContent = formatTime")));
+    ok(/disableStepAllowed[\s\S]*currentCooldown/.test(between("async function finishedCooldownHolds", "async function handleDisableFlow")));
+    eq((js.match(/enabled: false,/g) || []).length, 2, "one write, and the lock window default");
+  });
+  t("the gate asks again after the wait, and so do the slow paths behind it", () => {
+    const js = read("popup/popup.js");
+    const gate = js.slice(js.indexOf("async function gate("), js.indexOf("async function askToLoosen("));
+    ok((gate.match(/looseningRefused/g) || []).length >= 2);
+    const file = js.slice(js.indexOf('el("importFile")?.addEventListener'));
+    ok(file.indexOf("looseningRefused") > -1 && file.indexOf("looseningRefused") < file.indexOf("storageSet(clean)"));
+    const ob = read("onboarding/onboarding.js");
+    ok(/async function finish\(\) \{\s*if \(!\(await stillAllowed\(\)\)\) return;/.test(ob));
   });
 
   t("the setup page refuses to run unless it was unlocked from the popup", () => {
