@@ -65,6 +65,10 @@ document.addEventListener("DOMContentLoaded", () => {
   let applyLive = false;
   let partnerAtOpen = null; // the partner lock this page was opened under, or last wrote
 
+  // Comparable form of a locked-hours setting; "" while it is off.
+  const windowKey = (w) => (w?.enabled ? `${w.startHour}-${w.endHour}` : "");
+  let windowSeen = ""; // as partnerAtOpen, for locked hours
+
   function chosenSettings() {
     return {
       enableDwellDetection: Boolean(state.dwell),
@@ -87,7 +91,10 @@ document.addEventListener("DOMContentLoaded", () => {
       if (applyLive && await overtaken()) return;
       const writes = { [DRAFT_KEY]: { ...state, index, resumePending } };
       if (applyLive) Object.assign(writes, chosenSettings());
-      if (applyLive) partnerAtOpen = writes.partnerLockHash;
+      if (applyLive) {
+        partnerAtOpen = writes.partnerLockHash;
+        windowSeen = windowKey(writes.lockWindow);
+      }
       storageSet(writes).catch(() => {});
     }, 120);
   }
@@ -746,10 +753,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // A first-time setup writes as it goes, so a second setup tab could undo what it never
-  // saw. Once setup was finished elsewhere, or the partner changed, this page stops.
+  // saw. Once setup was finished elsewhere, or a lock changed there, this page stops.
   async function overtaken() {
-    const data = await storageGet(["onboardingCompleted", "partnerLockHash"]);
-    if (!data.onboardingCompleted && (data.partnerLockHash || null) === partnerAtOpen) return false;
+    const data = await storageGet(["onboardingCompleted", "partnerLockHash", "lockWindow"]);
+    const saved = windowKey(data.lockWindow); // only a lock that is on needs protecting
+    if (!data.onboardingCompleted && (data.partnerLockHash || null) === partnerAtOpen &&
+        (!saved || saved === windowSeen)) return false;
     closePage("This page is out of date.",
       "Setup was changed somewhere else while it was open. To change it, open the CleanTab popup, go to the Guard tab and choose <b>Run setup again</b>.");
     return true;
@@ -849,6 +858,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     applyLive = !onboardingCompleted;
     partnerAtOpen = partnerLockHash || null;
+    windowSeen = windowKey(lockWindow);
     updateLockStack();
     paintMeter(null);
     paintRing();

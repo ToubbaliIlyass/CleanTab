@@ -187,8 +187,9 @@ function searchIsAmbiguous(url) {
     const words = split(value);
     if (words.some((word) => PEOPLE_AND_MEDIA_WORDS.has(word))) return false;
     if (getKeywordScore(words.join(" ")) === 0) continue;
-    // "anal sex", "nude cam": side by side they have only one meaning.
-    if (words.some((word, i) => TWO_MEANING_WORDS.has(word) && TWO_MEANING_WORDS.has(words[i + 1]))) return false;
+    // "anal sex", "sex tips anal": this close together they have only one meaning.
+    const flaggedAt = (i) => TWO_MEANING_WORDS.has(words[i]);
+    if (words.some((word, i) => flaggedAt(i) && (flaggedAt(i + 1) || flaggedAt(i + 2)))) return false;
     if (words.some((word) => word.length > 2 && !TWO_MEANING_WORDS.has(word))) subject = true;
   }
   return subject; // flagged words and nothing else is not a question about anything

@@ -84,6 +84,7 @@ export default async function () {
     symptoms and treatment. The study was written for university students in plain words. `.repeat(8);
   for (const [q, said] of [
     ["anal sex tips", "anal sex"], ["hardcore sex positions", "hardcore sex"], ["nude cam show", "a nude cam"],
+    ["sex tips anal", "anal sex"], ["sex positions hardcore", "hardcore sex"], ["cam show nude", "a nude cam"],
   ]) closed(`explicit search stays closed: ${q}`, page(g(q), `${health} Some ask about ${said}.`));
   closed("people named elsewhere in the address count too",
     page(g("naked mole rat sex life", "&category=women"), plenty));
