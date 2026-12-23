@@ -273,7 +273,8 @@ async function classifyImageUrl(src, onUnread = () => {}) {
     if (bytes.length < 1024) return null; // pixels, spacers
     if (bytes.length > MAX_IMAGE_BYTES) { onUnread(); return null; }
     const mimeType = (res.headers.get("content-type") || "image/jpeg").split(";")[0];
-    if (!mimeType.startsWith("image/") || mimeType.includes("svg")) return null;
+    if (mimeType.includes("svg")) return null;
+    if (!mimeType.startsWith("image/")) { onUnread(); return null; }
 
     await ensureOffscreenDoc();
     const prediction = await askOffscreen({ action: "classifyBlob", dataUrl: bytesToDataUrl(bytes, mimeType) });
@@ -1027,8 +1028,10 @@ async function reviewPageFull(pageUrl, { source, forTrust } = {}) {
 
   const predictions = [];
   let images = { verdict: "inconclusive", checked: 0, worst: 0 };
-  let unread = 0;
-  for (const src of parseImageUrls(html, pageUrl)) {
+  // Pictures that are there but won't be looked at are not "too few pictures".
+  const found = parseImageUrls(html, pageUrl, Infinity);
+  let unread = countInlineImages(html) + Math.max(0, found.length - REVIEW_MAX_IMAGES);
+  for (const src of found.slice(0, REVIEW_MAX_IMAGES)) {
     predictions.push(await classifyImageUrl(src, () => { unread += 1; }));
     images = reviewVerdict(predictions, profile);
     if (images.verdict === "unsafe") break;

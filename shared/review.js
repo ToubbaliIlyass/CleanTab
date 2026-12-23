@@ -39,6 +39,13 @@ function parseImageUrls(html, pageUrl, max = REVIEW_MAX_IMAGES) {
   return [...urls].slice(0, max);
 }
 
+// Pictures written into the page itself. parseImageUrls() leaves them out (there is nothing
+// to fetch), but a page with several is not a page without pictures.
+function countInlineImages(html) {
+  const inline = /<img[^>]+?src=["']data:image\/(?!svg)[^"']{1400,}/gi; // ~1 KB, as for fetched ones
+  return (String(html || "").slice(0, REVIEW_MAX_HTML_BYTES).match(inline) || []).length;
+}
+
 // Turns per-image predictions into one of three outcomes. "inconclusive" exists because a
 // client-rendered page exposes few images to a plain fetch — and answering that with a
 // clear, as the old flow did, is how a permanent bypass gets handed out by accident.
@@ -171,12 +178,17 @@ function searchIsAmbiguous(url) {
   if (explicitWords.some((word) => address.includes(word))) return false;
 
   let subject = false;
+  const split = (text) => String(text || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  // People or media named anywhere in the address, not only beside the flagged words.
+  const elsewhere = split(`${parsed.pathname} ${parsed.hash}`);
+  if (elsewhere.some((word) => PEOPLE_AND_MEDIA_WORDS.has(word))) return false;
   for (const [key, value] of parsed.searchParams.entries()) {
     if (PASSTHROUGH_PARAMS.has(key.toLowerCase())) continue;
-    const text = String(value || "").toLowerCase();
-    if (getKeywordScore(text) === 0) continue;
-    const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const words = split(value);
     if (words.some((word) => PEOPLE_AND_MEDIA_WORDS.has(word))) return false;
+    if (getKeywordScore(words.join(" ")) === 0) continue;
+    // "anal sex", "nude cam": side by side they have only one meaning.
+    if (words.some((word, i) => TWO_MEANING_WORDS.has(word) && TWO_MEANING_WORDS.has(words[i + 1]))) return false;
     if (words.some((word) => word.length > 2 && !TWO_MEANING_WORDS.has(word))) subject = true;
   }
   return subject; // flagged words and nothing else is not a question about anything

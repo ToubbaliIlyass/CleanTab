@@ -77,6 +77,16 @@ export default async function () {
     "nude sex", "naked sex", "boobs naked", "nudes sex", "pussy sex", "sexy naked sex",
     "naked teen sex mole rat", "escort sex massage",
   ]) closed(`explicit search stays closed: ${q}`, page(g(q), plenty));
+  // Two of these words side by side have only one meaning, whatever else was typed. The
+  // results here answer each search as well as a health page could.
+  // Nothing flagged but the words searched for, so only the search itself can decide.
+  const health = `A doctor at a health clinic explains what patients should know about safety,
+    symptoms and treatment. The study was written for university students in plain words. `.repeat(8);
+  for (const [q, said] of [
+    ["anal sex tips", "anal sex"], ["hardcore sex positions", "hardcore sex"], ["nude cam show", "a nude cam"],
+  ]) closed(`explicit search stays closed: ${q}`, page(g(q), `${health} Some ask about ${said}.`));
+  closed("people named elsewhere in the address count too",
+    page(g("naked mole rat sex life", "&category=women"), plenty));
 
   for (const [name, url] of [
     ["Google images", g("naked mole rat sex", "&tbm=isch")],
@@ -107,6 +117,12 @@ export default async function () {
   t("pictures that failed to load are not 'too few pictures'", () => {
     const v = verdict(page(MOLE, plenty), "unread");
     eq([v.verdict, Boolean(v.noSlip)], ["unclear", false]);
+  });
+  t("inline pictures count as pictures, spacers and icons don't", () => {
+    const count = (html) => run(`countInlineImages(${js(html)})`);
+    const big = `<img src="data:image/jpeg;base64,${"A".repeat(4000)}">`;
+    eq(count(big + big + big), 3);
+    eq(count(`<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><img src="data:image/svg+xml;base64,${"A".repeat(4000)}">`), 0);
   });
   t("some text is not plenty of text", () => {
     const v = verdict(page(MOLE, plenty.slice(0, 900)), "none");
