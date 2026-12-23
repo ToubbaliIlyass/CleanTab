@@ -43,5 +43,38 @@ export default async function () {
     eq(FLAGGED.filter((c) => !decide(c, "strict").block).map((c) => c.n), []);
   });
 
+  // CleanTab's own guides, as Chrome sees them. They were paused for their headings.
+  const own = [
+    ["guides list", "https://cleantab.acture.co/guides", [
+      "How to stop watching porn: the psychology, and a process that holds up",
+      "Does Incognito get around a porn blocker? Here's the fix", "Watch out for these permissions"]],
+    ["permissions guide", "https://cleantab.acture.co/guides/chrome-extension-permissions", [
+      "What Chrome extension permissions really let an extension do",
+      "Content and NSFW blockers. To read a page before deciding whether to show it",
+      "A porn blocker that doesn't send your browsing anywhere"]],
+    ["incognito guide", "https://cleantab.acture.co/guides/incognito-porn-blocker", [
+      "Does Incognito get around a porn blocker? Here's the fix",
+      "How to stop watching porn: the full process"]],
+  ];
+  for (const [name, u, l] of own) {
+    t(`own site passes at every level: ${name}`, () => {
+      for (const level of ["strict", "balanced", "lenient"]) {
+        const d = decide({ u, t: l[0], l, b: l.join("\n") + " words about browsing".repeat(80) }, level);
+        ok(!d.block, `${level}: ${d.reason} (title ${d.scores.title}, env ${d.environmentScore})`);
+      }
+    });
+  }
+  t("a blocker link does not excuse the rest of an adult page", () => {
+    for (const c of FLAGGED) {
+      const l = [...c.l, "Parents: get a porn blocker", "How to stop watching porn"];
+      ok(decide({ ...c, l }, "balanced").block, c.n);
+    }
+  });
+  t("adult titles that borrow the words still count", () => {
+    for (const x of ["can't stop watching this porn star", "porn addicted milf", "help me stop, xxx video"]) {
+      ok(env.run(`environmentScoreOf([${JSON.stringify(x)}])`) > 0, x);
+    }
+  });
+
   return t;
 }

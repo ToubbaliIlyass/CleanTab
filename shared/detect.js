@@ -30,6 +30,16 @@ const anchorWeakRegexes = adultAnchorWeak.map(boundaryRegex);
 const adultContextRegexes = adultContextWords.map(boundaryRegex);
 const mediaRegexes = mediaWords.map(boundaryRegex);
 
+// A heading or link about getting away from the subject: "How to stop watching porn",
+// "A porn blocker that…". It says nothing about the site being adult, so it is not counted.
+// Only that one text is skipped; every other heading on the page still counts. Kept to
+// whole phrases on purpose: "help", "stop" and "addicted" are in adult titles too.
+const SUBJECT = "(?:porn|pornography|nsfw|xxx|hentai|onlyfans|(?:adult|explicit) (?:content|sites?|websites?))";
+const avoidingRegex = new RegExp(
+  `\\b${SUBJECT}[- ](?:blockers?|blocking|filters?)\\b` +
+  `|\\bblock(?:ing|s)? (?:all )?${SUBJECT}\\b` +
+  `|\\b(?:stop|stopping|quit|quitting) (?:(?:watching|looking at|using) )?${SUBJECT}\\b`, "i");
+
 // ── Scoring over collected text ───────────────────────────────────────────────
 
 // Heading, title and link texts. Capped and de-duplicated: the same word repeated in a
@@ -40,7 +50,7 @@ function titleScoreOf(texts) {
   const max = Math.min(texts.length, 50);
   for (let i = 0; i < max; i++) {
     const text = String(texts[i] || "").toLowerCase();
-    if (!text || text.length > 200 || seen.has(text)) continue;
+    if (!text || text.length > 200 || seen.has(text) || avoidingRegex.test(text)) continue;
     seen.add(text);
     score += getKeywordScore(text) * 1.5;
     if (score >= 15) break;
@@ -61,7 +71,7 @@ function environmentScoreOf(texts) {
 
   for (const raw of texts) {
     const text = String(raw || "").toLowerCase();
-    if (!text || text.length > 300 || seen.has(text)) continue;
+    if (!text || text.length > 300 || seen.has(text) || avoidingRegex.test(text)) continue;
     seen.add(text);
 
     let hit = false;
