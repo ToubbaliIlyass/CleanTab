@@ -63,7 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // the page halfway (or Chrome closing it) never leaves CleanTab on defaults. A re-run
   // ("Run setup again") still applies only on finish, so closing it cancels the edit.
   let applyLive = false;
-  let partnerAtOpen = null; // the partner lock this page was opened under
+  let partnerAtOpen = null; // the partner lock this page was opened under, or last wrote
 
   function chosenSettings() {
     return {
@@ -83,9 +83,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function saveDraft() {
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => {
+    draftTimer = setTimeout(async () => {
+      if (applyLive && await overtaken()) return;
       const writes = { [DRAFT_KEY]: { ...state, index, resumePending } };
       if (applyLive) Object.assign(writes, chosenSettings());
+      if (applyLive) partnerAtOpen = writes.partnerLockHash;
       storageSet(writes).catch(() => {});
     }, 120);
   }
@@ -743,11 +745,21 @@ document.addEventListener("DOMContentLoaded", () => {
       `<h1 style="font-size:32px;font-weight:900;margin:0 0 12px">${title}</h1><p>${html}</p></main>`;
   }
 
+  // A first-time setup writes as it goes, so a second setup tab could undo what it never
+  // saw. Once setup was finished elsewhere, or the partner changed, this page stops.
+  async function overtaken() {
+    const data = await storageGet(["onboardingCompleted", "partnerLockHash"]);
+    if (!data.onboardingCompleted && (data.partnerLockHash || null) === partnerAtOpen) return false;
+    closePage("This page is out of date.",
+      "Setup was changed somewhere else while it was open. To change it, open the CleanTab popup, go to the Guard tab and choose <b>Run setup again</b>.");
+    return true;
+  }
+
   // A re-run was let in by the popup's gate, but this page can stay open for hours. Before
   // it writes anything, ask again: the locked hours may have started since, or a partner
   // may have taken the passphrase.
   async function stillAllowed() {
-    if (applyLive) return true;
+    if (applyLive) return !(await overtaken());
     const data = await storageGet(["lockWindow", "partnerLockHash"]);
     const managed = await new Promise((resolve) => {
       try {

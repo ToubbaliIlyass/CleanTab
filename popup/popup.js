@@ -587,8 +587,10 @@ document.addEventListener("DOMContentLoaded", () => {
       sub.textContent = profile.blurb;
       btn.append(title, sub);
       btn.addEventListener("click", async () => {
-        if (key === sensitivity) return;
-        if (sensitivityLoosens(sensitivity, key) &&
+        // Read again: it may have been made stricter since this list was drawn.
+        const { sensitivity: current = DEFAULT_SENSITIVITY } = await storageGet(["sensitivity"]);
+        if (key === current) return;
+        if (sensitivityLoosens(current, key) &&
             !(await gate({ title: `Switch to ${profile.label}?`, detail: "That is a looser setting: CleanTab will need more before it blocks a page." }))) return;
         await storageSet({ sensitivity: key });
         renderSensitivity();
@@ -1351,6 +1353,8 @@ document.addEventListener("DOMContentLoaded", () => {
   el("partnerSetupSave")?.addEventListener("click", async () => {
     const phrase = el("partnerNew").value;
     if (!isValidPartnerPassphrase(phrase)) return;
+    // This form may have been open since before a partner took the passphrase.
+    if ((await storageGet(["partnerLockHash"])).partnerLockHash) { await renderLockStrength(); return; }
     await storageSet({
       partnerLockHash: await hashPassphrase(phrase),
       partnerLockLabel: el("partnerName").value.trim() || null,

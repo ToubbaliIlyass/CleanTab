@@ -444,5 +444,14 @@ export default async function () {
     });
   }
 
+  t("a page left open cannot write over a newer lock", () => {
+    const popup = read("popup/popup.js");
+    ok(/el\("partnerSetupSave"\)[\s\S]{0,400}storageGet\(\["partnerLockHash"\]\)\)\.partnerLockHash\)/.test(popup), "partner form");
+    ok(/sensitivityLoosens\(current, key\)/.test(popup), "sensitivity is read at the click");
+    const setup = read("onboarding/onboarding.js");
+    ok(/if \(applyLive && await overtaken\(\)\) return;/.test(setup), "live draft write");
+    ok(/if \(applyLive\) return !\(await overtaken\(\)\);/.test(setup), "finish and import");
+  });
+
   return t;
 }
