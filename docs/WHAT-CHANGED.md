@@ -157,3 +157,16 @@ The rule, written down in `shared/friction.js`: every way of getting less protec
 - Every number is compared with the week before when there is one. A change in the welcome direction is green; the other direction is plain text, never red.
 - "Copy summary" gives counts only, never sites. "Done" hides the row for a week.
 - It reads what is already stored on the device: no new permission, nothing sent anywhere.
+
+## 1.0.2: repairs
+
+- **Check this page works for searches.** A search blocked for a word with an everyday meaning ("naked mole rat sex life") is now judged by its results instead of by the same word again. If the results are clearly about a subject and the pictures are clean, it opens. If the words are clean but there are too few pictures to judge, it opens after a 30-second wait and the day is **not** a slip. Explicit searches, picture and video searches, listed sites and pages flagged for their own words or pictures stay closed as before.
+- The pause page now gives the real reason a page stays closed: the search, the words on the page, the pictures, or not enough to read.
+- "This site is fine" does not trust a whole site because of one search.
+- **Locked hours hold all the way.** The lock, a partner's passphrase and an administrator's policy are checked at every step of switching off or loosening, including the last one, in the popup and in setup. Pages left open check again before they save. Time off ends where locked hours begin.
+- A finished cooldown that isn't used within an hour expires.
+- **Pages that load empty and fill in later** are now checked once they have something on them.
+- Subdomains of sites on the adult list behave like the listed site on the pause page.
+- **Setup for someone you look after:** the guide to stopping removal is shown at every window size, and again on the last step while it isn't set up.
+- **Erase my history** (Sites tab, next to Export and Import) clears counts, protected days, reflections, plans and recent blocks after the usual wait. Settings, your lists, every lock and the limits stay, and so does a slip from today until midnight.
+- No new permissions and no new network requests.
