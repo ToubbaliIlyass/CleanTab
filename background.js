@@ -817,7 +817,7 @@ const HANDLERS = {
       listed,
       listedNote: listed ? passPermission({ listed }).why : "",
       allowanceRemaining: allowance.remaining,
-      canAppeal: !listed && managed.allowAppeals !== false,
+      canAppeal: !listed && managed.allowAppeals !== false && managed.allowTrustSites !== false,
     };
   },
 
@@ -944,18 +944,15 @@ const HANDLERS = {
       return { status: "denied", permanent: true, reason: "This domain is on the adult content blocklist." };
     }
 
-    const managed = await managedGet();
-    if (managed.allowAppeals === false) {
-      return {
-        status: "denied",
-        permanent: true,
-        reason: "Your administrator has turned off permanent site approvals.",
-      };
-    }
+    const refused = await trustRefusal();
+    if (refused) return { status: "denied", permanent: true, reason: refused };
 
     const result = await reviewPageFull(blocked.url, { source: blocked.source, forTrust: true });
 
     if (result.verdict === "clean") {
+      // The check takes a while: locked hours may have started, or a partner lock been set.
+      const since = await trustRefusal();
+      if (since) return { status: "denied", permanent: true, reason: since };
       await addTrustedSite(domain, "appeal");
       chrome.tabs.update(tabId, { url: blocked.url });
       return { status: "approved", reason: result.reason };
@@ -1004,6 +1001,19 @@ const HANDLERS = {
 //
 // The page is fetched and judged without being shown: rendering possibly-explicit content
 // to decide whether someone may see it would defeat the point.
+
+// Why "This site is fine" may not add a trusted site right now, or null. A partner's
+// passphrase is asked for in the popup, so here a partner lock is a clear no.
+async function trustRefusal() {
+  const managed = await managedGet();
+  if (managed.allowAppeals === false) return "Your administrator has turned off permanent site approvals.";
+  const trust = trustPermission(await storageGet(["lockWindow", "partnerLockHash"]), managed);
+  if (!trust.allowed) return trust.reason;
+  if (trust.needsPartner) {
+    return "Your partner holds the passphrase. To trust this site together, add it in the CleanTab popup, on the Sites tab.";
+  }
+  return null;
+}
 
 // The whole-page check behind "Check this page" and "This site is fine": the fetched
 // page's words through the blocking rules at the strictest profile, and its pictures

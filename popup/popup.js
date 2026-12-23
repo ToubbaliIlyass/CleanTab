@@ -1646,9 +1646,15 @@ document.addEventListener("DOMContentLoaded", () => {
           if (IMPORTABLE.has(k)) clean[k] = v;
         }
         if (clean.schemaVersion === 1) Object.assign(clean, migrateV1ToV2(clean));
+        // The gate above covered the lock and the partner. An administrator can still
+        // have locked the trust list alone.
+        const held = await storageGet(["lockWindow", "partnerLockHash"]);
+        const trusting = trustPermission(held, await loadManaged()).allowed;
+        if (!trusting) delete clean.trustedSites;
 
         await storageSet(clean);
-        alert("Data restored. Reopen the popup.");
+        alert(trusting ? "Data restored. Reopen the popup."
+          : "Data restored, except trusted sites: that list is locked. Reopen the popup.");
       } catch (err) {
         alert("Invalid CleanTab backup file.");
       }

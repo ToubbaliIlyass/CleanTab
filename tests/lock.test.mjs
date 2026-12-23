@@ -251,5 +251,19 @@ export default async function () {
     eq(until(null, 30, "2026-09-16T21:50:00"), 30);
   });
 
+  // ── Lasting trust ──────────────────────────────────────────────────────────
+  const trust = (settings, managed, hour) => run(`trustPermission(${JSON.stringify(settings)}, ${JSON.stringify(managed)},
+    ${new Date(`2026-09-16T${hour}:00:00`).getTime()})`);
+  const LOCKED = { lockWindow: { enabled: true, startHour: 22, endHour: 6 } };
+  t("trusting a site is open by default", () => eq(trust({}, {}, "12").allowed, true));
+  t("refused in locked hours", () => eq(trust(LOCKED, {}, "23").allowed, false));
+  t("allowed outside them", () => eq(trust(LOCKED, {}, "12").allowed, true));
+  t("refused when an administrator locks the trust list or the off switch", () => {
+    eq(trust({}, { allowTrustSites: false }, "12").allowed, false);
+    eq(trust({}, { allowDisable: false }, "12").allowed, false);
+  });
+  t("a partner lock is reported, to be asked or refused", () =>
+    eq(trust({ partnerLockHash: "abc" }, {}, "12").needsPartner, true));
+
   return t;
 }

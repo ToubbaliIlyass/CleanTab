@@ -764,17 +764,19 @@ document.addEventListener("DOMContentLoaded", () => {
     return true;
   }
 
+  const readManaged = () => new Promise((resolve) => {
+    try {
+      chrome.storage.managed.get(null, (values) => { void chrome.runtime.lastError; resolve(values || {}); });
+    } catch { resolve({}); }
+  });
+
   // A re-run was let in by the popup's gate, but this page can stay open for hours. Before
   // it writes anything, ask again: the locked hours may have started since, or a partner
   // may have taken the passphrase.
   async function stillAllowed() {
     if (applyLive) return !(await overtaken());
     const data = await storageGet(["lockWindow", "partnerLockHash"]);
-    const managed = await new Promise((resolve) => {
-      try {
-        chrome.storage.managed.get(null, (values) => { void chrome.runtime.lastError; resolve(values || {}); });
-      } catch { resolve({}); }
-    });
+    const managed = await readManaged();
     if (disablePermission(data, managed).allowed && (data.partnerLockHash || null) === partnerAtOpen) return true;
     await storageRemove(DRAFT_KEY);
     closePage("Nothing was changed.",
@@ -827,6 +829,17 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (clean.schemaVersion === 1) Object.assign(clean, migrateV1ToV2(clean));
         clean.onboardingCompleted = true;
+
+        // Trusted sites are a loosening of their own. A re-run already passed the
+        // partner in the popup; a first setup has not, so a saved partner lock is a no.
+        const held = await storageGet(["lockWindow", "partnerLockHash"]);
+        const trust = trustPermission(held, await readManaged());
+        if (!trust.allowed || (applyLive && trust.needsPartner)) {
+          if (clean.trustedSites?.length) {
+            alert("Trusted sites in this file were not restored. That list is locked right now.");
+          }
+          delete clean.trustedSites;
+        }
 
         await storageSet(clean);
         await storageRemove(DRAFT_KEY);

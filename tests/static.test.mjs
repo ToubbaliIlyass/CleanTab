@@ -453,5 +453,14 @@ export default async function () {
     ok(/if \(applyLive\) return !\(await overtaken\(\)\);/.test(setup), "finish and import");
   });
 
+  t("every way of adding a trusted site asks the same rule", () => {
+    const worker = read("background.js");
+    const appeal = worker.slice(worker.indexOf("async appealRequest"), worker.indexOf("async nanoAdjudicate"));
+    ok(/await trustRefusal\(\)[\s\S]*reviewPageFull[\s\S]*await trustRefusal\(\)[\s\S]*addTrustedSite/.test(appeal),
+      "asked before the check and again before the write");
+    ok(/trustPermission\(/.test(read("popup/popup.js")), "popup import");
+    ok(/trustPermission\(/.test(read("onboarding/onboarding.js")), "setup import");
+  });
+
   return t;
 }
