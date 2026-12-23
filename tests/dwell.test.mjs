@@ -36,6 +36,10 @@ export default async function () {
     notOk(same(RAMP, picture("((x >> 3) + (y >> 3)) % 2 ? 220 : 20")));
     notOk(same(picture("c === 0 ? 220 : 30"), picture("c === 1 ? 220 : 30")));
   });
+  t("a transparent picture matches its flattened copy", () => {
+    const rgba = (a, v) => `pictureLook(Uint8ClampedArray.from({ length: 72 * 64 * 4 }, (_, i) => (i % 4 === 3 ? ${a} : ${v})), 72, 64)`;
+    ok(same(rgba(128, 200), rgba(255, 100)));
+  });
   t("a picture that could not be fingerprinted matches nothing", () => {
     notOk(same("undefined", "undefined"));
     notOk(same(RAMP, "undefined"));

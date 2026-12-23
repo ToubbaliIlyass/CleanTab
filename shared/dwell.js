@@ -59,7 +59,9 @@ function pictureLook(rgba, width, height) {
     for (let x = 0; x < width; x++) {
       const cell = Math.floor((y * LOOK_ROWS) / height) * LOOK_COLUMNS + Math.floor((x * LOOK_COLUMNS) / width);
       pixels[cell] += 1;
-      for (let c = 0; c < 3; c++) sums[cell * 3 + c] += rgba[(y * width + x) * 4 + c];
+      const at = (y * width + x) * 4;
+      // Weighted by opacity, so a see-through picture matches a flattened copy of it.
+      for (let c = 0; c < 3; c++) sums[cell * 3 + c] += (rgba[at + c] * rgba[at + 3]) / 255;
     }
   }
   return sums.map((sum, i) => Math.round(sum / pixels[Math.floor(i / 3)]));
