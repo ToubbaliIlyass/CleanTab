@@ -368,11 +368,11 @@ const BLOCKED_KEY = "blockedByTab";
 // forgiving for "address", so anything else, or nothing, is the strict case.
 const BLOCK_SOURCES = ["list", "address", "words", "pictures", "ai"];
 
-function stashBlocked(tabId, url, reason, kind = "nsfw", source = null) {
+function stashBlocked(tabId, url, reason, kind = "nsfw", source = null, seen = null) {
   return serialized(async () => {
     const data = await sessionGet([BLOCKED_KEY]);
     const map = data[BLOCKED_KEY] || {};
-    map[tabId] = { url, reason, kind, source, ts: Date.now() };
+    map[tabId] = { url, reason, kind, source, seen, ts: Date.now() };
     await sessionSet({ [BLOCKED_KEY]: map });
   });
 }
@@ -382,8 +382,20 @@ async function readBlocked(tabId) {
   return (data[BLOCKED_KEY] || {})[tabId] || null;
 }
 
-async function redirectTab(tabId, url, reason, source) {
-  await stashBlocked(tabId, url, reason, "nsfw", BLOCK_SOURCES.includes(source) ? source : null);
+// The verdict on a search's results as they were on screen, or null. Only the verdict is
+// kept, never the text.
+function judgeSeen(url, source, page) {
+  if (source !== "address" || !page) return null;
+  const list = (value) => (Array.isArray(value) ? value.map(String) : []);
+  const words = reviewPageText({
+    url, bodyText: String(page.bodyText || ""), titleTexts: list(page.titleTexts), envTexts: list(page.envTexts),
+  }, { source, finalUrl: url });
+  return { words, textLength: String(page.bodyText || "").length };
+}
+
+async function redirectTab(tabId, url, reason, source, page) {
+  await stashBlocked(tabId, url, reason, "nsfw", BLOCK_SOURCES.includes(source) ? source : null,
+    judgeSeen(url, source, page));
   await recordBlock(domainFromUrl(url), reason);
   // The tab can close between the verdict and here.
   chrome.tabs.update(tabId, { url: chrome.runtime.getURL("redirect/redirect.html") })
@@ -748,7 +760,7 @@ const HANDLERS = {
       return { ok: true };
     }
     const reason = String(msg.reason || "").slice(0, 200) || "This page was flagged.";
-    await redirectTab(sender.tab.id, sender.tab.url, reason, msg.source);
+    await redirectTab(sender.tab.id, sender.tab.url, reason, msg.source, msg.page);
     return { ok: true };
   },
 
@@ -888,7 +900,7 @@ const HANDLERS = {
     const permission = await passPermissionFor(domain);
     if (permission.listed) return { status: "listed", reason: permission.why };
 
-    const result = await reviewPageFull(blocked.url, { source: blocked.source });
+    const result = await reviewPageFull(blocked.url, { source: blocked.source, seen: blocked.seen });
     if (result.verdict === "clean") {
       await grantAllowance(blocked.url);
       chrome.tabs.update(tabId, { url: blocked.url });
@@ -1018,7 +1030,7 @@ async function trustRefusal() {
 // The whole-page check behind "Check this page" and "This site is fine": the fetched
 // page's words through the blocking rules at the strictest profile, and its pictures
 // through the classifier. See fullReviewVerdict() in shared/review.js.
-async function reviewPageFull(pageUrl, { source, forTrust } = {}) {
+async function reviewPageFull(pageUrl, { source, forTrust, seen } = {}) {
   const profile = await effectiveProfile();
   let html = "";
   let finalUrl = pageUrl;
@@ -1031,10 +1043,13 @@ async function reviewPageFull(pageUrl, { source, forTrust } = {}) {
   if (!html) return fullReviewVerdict(null, 0, { verdict: "inconclusive", checked: 0, worst: 0 });
 
   const page = pageFromHtml(html, pageUrl);
-  const words = reviewPageText(page, { source, finalUrl, forTrust });
+  let words = reviewPageText(page, { source, finalUrl, forTrust });
+  let textLength = page.bodyText.length;
+  // The fetch got a shell: judge the results that were on screen instead.
+  if (words.unread && seen && !forTrust) ({ words, textLength } = seen);
   const textDecision = words.decision;
   // No point classifying pictures on a page the words already settled.
-  if (textDecision.block) return fullReviewVerdict(textDecision, page.bodyText.length, { verdict: "inconclusive", checked: 0 }, words);
+  if (textDecision.block) return fullReviewVerdict(textDecision, textLength, { verdict: "inconclusive", checked: 0 }, words);
 
   const predictions = [];
   let images = { verdict: "inconclusive", checked: 0, worst: 0 };
@@ -1046,7 +1061,7 @@ async function reviewPageFull(pageUrl, { source, forTrust } = {}) {
     images = reviewVerdict(predictions, profile);
     if (images.verdict === "unsafe") break;
   }
-  return fullReviewVerdict(textDecision, page.bodyText.length, { ...images, unread }, words);
+  return fullReviewVerdict(textDecision, textLength, { ...images, unread }, words);
 }
 
 // When an unverified page may be opened anyway: set by checkPage, read by allowOnce.

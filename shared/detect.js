@@ -38,7 +38,35 @@ const SUBJECT = "(?:porn|pornography|nsfw|xxx|hentai|onlyfans|(?:adult|explicit)
 const avoidingRegex = new RegExp(
   `\\b${SUBJECT}[- ](?:blockers?|blocking|filters?)\\b` +
   `|\\bblock(?:ing|s)? (?:all )?${SUBJECT}\\b` +
-  `|\\b(?:stop|stopping|quit|quitting) (?:(?:watching|looking at|using) )?${SUBJECT}\\b`, "i");
+  `|\\b(?:stop|stopping|quit|quitting) (?:(?:watching|looking at|using) )?${SUBJECT}\\b` +
+  `|\\b${SUBJECT}[- ](?:addiction|recovery|relapse|withdrawal|rehab)\\b` +
+  `|\\b(?:addiction|addicted) to (?:watching )?${SUBJECT}\\b` +
+  `|\\b(?:effects?|dangers?|harms?|impact) of (?:watching )?${SUBJECT}\\b` +
+  `|\\bis (?:watching )?${SUBJECT} (?:bad|harmful|addictive|haram|a sin)\\b`, "i");
+
+// Health, recovery and blocker sites, this extension's own included. Their whole subject is
+// the word, so their words are never held against them. Pictures still are, and a site on
+// someone's own blocklist stays blocked: that is decided before this.
+const RECOVERY_SITES = new Set([
+  "cleantab.acture.co", "fightthenewdrug.org", "nofap.com", "yourbrainonporn.com", "rebootnation.org",
+  "covenanteyes.com", "addictioncenter.com", "psychologytoday.com", "healthline.com",
+  "medicalnewstoday.com", "webmd.com", "mayoclinic.org", "clevelandclinic.org", "nhs.uk",
+]);
+
+function isRecoverySite(url) {
+  const labels = hostOf(url).split(".");
+  return labels.some((_, i) => RECOVERY_SITES.has(labels.slice(i).join(".")));
+}
+
+// Someone on a search engine looking for a way out, or asking what it does to them. Every
+// result repeats the word, so the results page looked like an adult site and was paused.
+// The whole search has to be about that: one flagged word left over and it counts as usual.
+function isRecoverySearch(url) {
+  if (!isSearchEngine(url) || isMediaSearch(url)) return false;
+  const params = new URL(url).searchParams;
+  const typed = String(params.get("q") || params.get("p") || params.get("query") || params.get("text") || "").toLowerCase();
+  return avoidingRegex.test(typed) && getKeywordScore(typed.replace(avoidingRegex, " ")) === 0;
+}
 
 // ── Scoring over collected text ───────────────────────────────────────────────
 
@@ -122,6 +150,8 @@ function decidePage(input, profile) {
 
   // Known adult domains (registrable-domain or subdomain match, never a substring).
   if (isKnownAdultDomain(hostOf(url))) return out(true, "This site is on the adult-site list", "list");
+
+  if (isRecoverySearch(url) || isRecoverySite(url)) return out(false, "");
 
   // 1. Strong URL intent. A search query is something someone typed, so it counts on its
   // own. A topic in the PATH ("/news/porn-industry-report") is only a topic: it blocks

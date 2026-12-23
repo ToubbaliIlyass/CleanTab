@@ -64,6 +64,30 @@ export default async function () {
       }
     });
   }
+  // Every result repeats the word. This is the search this product must never stand in front of.
+  const results = ["How to Stop Watching Porn: 10 tips", "Porn addiction: signs and treatment",
+    "I quit porn for a year", "Porn and your brain", "Overcoming porn, step by step"];
+  const search = (url, level = "strict") => decide({ u: url, t: "Search", l: results, b: results.join("\n") }, level).block;
+  t("searches for a way out open on every search engine", () => {
+    for (const u of ["https://www.google.com/search?q=", "https://www.google.co.ma/search?q=", "https://www.bing.com/search?q=",
+      "https://duckduckgo.com/?q=", "https://search.yahoo.com/search?p="]) {
+      for (const q of ["how to stop watching porn", "quit porn", "porn addiction help", "effects of porn", "is porn bad for you"]) {
+        ok(!search(u + encodeURIComponent(q)), u + q);
+      }
+    }
+  });
+  t("borrowing those words opens nothing else", () => {
+    const g = "https://www.google.com/search?q=";
+    for (const q of ["porn", "stop watching porn xxx milf", "porn addiction hentai", "help porn"]) ok(search(g + encodeURIComponent(q)), q);
+    ok(search(g + "quit+porn&udm=2"), "picture search");
+    ok(search("https://tube.example/search?q=quit+porn"), "not a search engine");
+    ok(search("https://google.com.tube.example/search?q=quit+porn"), "lookalike address");
+  });
+  t("recovery and health sites are not judged by their subject", () => {
+    for (const u of ["https://fightthenewdrug.org/", "https://www.psychologytoday.com/us/basics/pornography", "https://my.clevelandclinic.org/x"]) ok(!search(u), u);
+    ok(search("https://fightthenewdrug.org.tube.example/"), "lookalike");
+    ok(search("https://notnofap.com/"), "longer name");
+  });
   t("a blocker link does not excuse the rest of an adult page", () => {
     for (const c of FLAGGED) {
       const l = [...c.l, "Parents: get a porn blocker", "How to stop watching porn"];

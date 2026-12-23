@@ -152,19 +152,6 @@ const PEOPLE_AND_MEDIA_WORDS = new Set((
 const EXPLICIT_WEIGHT = 5;
 const explicitWords = Object.keys(keywordWeights).filter((k) => keywordWeights[k] >= EXPLICIT_WEIGHT);
 
-// Results that are pictures or videos: the words around them say nothing about what they
-// show, and the fetched page is often an empty shell.
-function isMediaSearch(url) {
-  let u;
-  try { u = new URL(url); } catch { return false; }
-  if (isYouTube(url)) return true;
-  if (/^(images?|videos?|pics?|photos?)\./.test(u.hostname.replace(/^www\./, ""))) return true;
-  if (/\/(images?|imghp|videos?|pics?|photos?|gifs?|pictures?)(\/|$)/i.test(u.pathname)) return true;
-  const params = `${u.search}&${u.hash.replace(/^#/, "")}`;
-  return /[?&](tbm=(isch|vid)|udm=(2|7|39)|(iax|ia|iar|t|cat|type|tab|category|source)=(images?|videos?|pics?|pictures?|photos?|gifs?|isch))(&|$)/i
-    .test(params);
-}
-
 // Is this a search whose flagged words all have an everyday meaning?
 function searchIsAmbiguous(url) {
   let parsed;
@@ -210,6 +197,12 @@ function countSubjectSignals(text) {
   return hits.filter((a) => !hits.some((b) => b !== a && a.startsWith(b))).length;
 }
 
+// Animals and biology, which the commentary list leaves out. Only used here, where the
+// search itself has already been held to the strict rules above.
+const NATURE_WORDS = ["species", "scientist", "biology", "biologist", "evolution", "mammal", "habitat", "wildlife", "zoo"];
+const natureRegexes = NATURE_WORDS.map((word) => new RegExp(`\\b${word}s?\\b`, "i"));
+const countNatureSignals = (text) => natureRegexes.filter((regex) => regex.test(text)).length;
+
 function sameHost(a, b) {
   const host = domainFromUrl(a);
   return Boolean(host) && host === domainFromUrl(b);
@@ -246,12 +239,13 @@ function reviewPageText(page, { source, finalUrl, forTrust } = {}) {
   }
 
   const text = String(page.bodyText || "").toLowerCase();
-  const answered = sameHost(page.url, finalUrl || page.url) &&
-    text.length >= REVIEW_MIN_TEXT &&
+  const readable = sameHost(page.url, finalUrl || page.url) && text.length >= REVIEW_MIN_TEXT;
+  const answered = readable &&
     [...addressKeywords(page.url)].some((word) => buildKeywordRegex(word).test(text)) &&
-    countSubjectSignals(text) >= DISCUSSION_SUPPRESS_AT;
+    countSubjectSignals(text) + countNatureSignals(text) >= DISCUSSION_SUPPRESS_AT;
   if (!answered) {
-    return stay("Words in this search were flagged, and its results couldn't be read well enough to rule that out.");
+    // `unread`: nothing came back to judge, which is not the same as results that didn't convince.
+    return { ...stay("Words in this search were flagged, and its results couldn't be read well enough to rule that out."), unread: !readable };
   }
 
   // Same page, same rules, without what was typed.

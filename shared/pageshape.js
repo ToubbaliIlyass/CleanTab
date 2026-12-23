@@ -126,3 +126,24 @@ function rescanDue(last, size, before) {
       settled && size >= last.size + EARLY_STEP) return "early";
   return null;
 }
+
+// Results that are pictures or videos: the words around them say nothing about what they
+// show, and the fetched page is often an empty shell.
+function isMediaSearch(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (isYouTube(url)) return true;
+  if (/^(images?|videos?|pics?|photos?)\./.test(u.hostname.replace(/^www\./, ""))) return true;
+  if (/\/(images?|imghp|videos?|pics?|photos?|gifs?|pictures?)(\/|$)/i.test(u.pathname)) return true;
+  const params = `${u.search}&${u.hash.replace(/^#/, "")}`;
+  return /[?&](tbm=(isch|vid)|udm=(2|7|39)|(iax|ia|iar|t|cat|type|tab|category|source)=(images?|videos?|pics?|pictures?|photos?|gifs?|isch))(&|$)/i
+    .test(params);
+}
+
+// A results page of a general search engine: other sites' titles, not content of its own.
+function isSearchEngine(url) {
+  try {
+    return /(^|\.)(google\.[a-z.]{2,6}|bing\.com|duckduckgo\.com|search\.yahoo\.com|ecosia\.org|search\.brave\.com|startpage\.com|qwant\.com|yandex\.[a-z.]{2,6})$/
+      .test(new URL(url).hostname);
+  } catch { return false; }
+}

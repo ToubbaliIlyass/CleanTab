@@ -143,5 +143,11 @@ export default async function () {
     ok(/words on this page/.test(review(page("https://example.com/v", words.join(" "), words), { source: "words" }).reason));
   });
 
+  t("an empty reply is told apart from results that don't convince", () => {
+    eq(review(page(MOLE, "Google Search. Click here if you are not redirected.")).unread, true);
+    eq(review(page(MOLE, "naked mole rat sex and other words. ".repeat(40))).unread, false);
+    ok(!review(page(MOLE, plenty)).unread);
+  });
+
   return t;
 }

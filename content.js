@@ -307,10 +307,20 @@ function resetRedirectProtection() {
   redirectTriggered = false;
 }
 
-function triggerRedirect(reason, source, kind) {
+// What "Check this page" can judge a search by. A search engine answers the check's own
+// request with an empty page, so the results already on screen go along with the block.
+function resultsOnScreen(page) {
+  return {
+    bodyText: page.bodyText.slice(0, 60000),
+    titleTexts: page.titleTexts,
+    envTexts: page.envTexts.slice(0, 600),
+  };
+}
+
+function triggerRedirect(reason, source, kind, page) {
   redirectTriggered = true;
   try {
-    chrome.runtime.sendMessage({ action: "redirect", reason, source, kind }, () => {
+    chrome.runtime.sendMessage({ action: "redirect", reason, source, kind, page }, () => {
       void chrome.runtime.lastError;
     });
   } catch {
@@ -355,7 +365,8 @@ function scan() {
     const { scores, evidence } = decision;
     if (decision.block) {
       reportVerdict(false, 5);
-      triggerRedirect(decision.reason, decision.rule);
+      triggerRedirect(decision.reason, decision.rule, undefined,
+        decision.rule === "address" ? resultsOnScreen(page) : undefined);
       return;
     }
 
